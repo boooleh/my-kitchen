@@ -587,6 +587,46 @@
     transition: text-decoration 0.2s;
   }
   .grocery-item.checked .grocery-item-name { text-decoration: line-through; color: var(--gray-3); }
+  /* Quantity badge — only rendered when qty > 1, so a normal single-item
+     list looks exactly as it always did. */
+  .grocery-qty {
+    flex-shrink: 0;
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: var(--orange);
+    background: rgba(255, 107, 53, 0.1);
+    padding: 3px 9px;
+    border-radius: 999px;
+    margin-right: 4px;
+  }
+  .grocery-item.checked .grocery-qty { opacity: 0.55; }
+  /* Antal stepper inside the add/edit modal. */
+  .qty-stepper { display: flex; align-items: center; gap: 16px; margin-bottom: 14px; }
+  .qty-btn {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    border: none;
+    background: var(--gray-1);
+    color: var(--black);
+    font-size: 1.15rem;
+    font-weight: 600;
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.2s, transform 0.1s;
+  }
+  .qty-btn:active { transform: scale(0.92); background: var(--gray-2); }
+  .qty-btn:disabled { opacity: 0.3; cursor: default; }
+  .qty-value {
+    font-size: 1.05rem;
+    font-weight: 700;
+    min-width: 26px;
+    text-align: center;
+    color: var(--black);
+  }
   /* Edit pill — absolutely-positioned so it doesn't alter row layout.
      Hidden until .edit-revealed is added (by a long-press). */
   .grocery-item-edit {
@@ -2515,6 +2555,14 @@
       autocorrect="off"
       autocapitalize="sentences" />
     <div class="confirm-product-meta" id="confirm-product-meta"></div>
+    <div id="qty-block">
+      <label class="modal-label">Antal</label>
+      <div class="qty-stepper">
+        <button class="qty-btn" id="qty-minus" type="button" aria-label="Minska antal">−</button>
+        <span class="qty-value" id="qty-value">1</span>
+        <button class="qty-btn" id="qty-plus" type="button" aria-label="Öka antal">+</button>
+      </div>
+    </div>
     <label class="modal-label">Kategori</label>
     <div class="category-picker" id="category-picker"></div>
     <button class="modal-save-btn" id="confirm-product-save" type="button">Lägg till</button>
@@ -2777,7 +2825,7 @@ function loadZxing() {
 // On every deploy, bump APP_VERSION here AND the "version" field in
 // version.json. When the two don't match, show the banner so users
 // can reload into the new code. Skip-fails silently when offline.
-const APP_VERSION = '2.15.0';
+const APP_VERSION = '2.16.0';
 
 // Show the running version as a small footer in the account menu.
 document.getElementById('account-version').textContent = `Version ${APP_VERSION}`;
@@ -2859,6 +2907,11 @@ async function getOrCreateGroceryList() {
 async function loadGrocery(quiet = false) {
   currentGroceryListId = await getOrCreateGroceryList();
   if (!currentGroceryListId) return;
+
+  // One cheap probe: if selecting `qty` errors, the migration hasn't run on
+  // this database yet, so we stop writing that column and hide the stepper.
+  const probe = await db.from('grocery_items').select('qty').limit(1);
+  qtyAvailable = !probe.error;
 
   const { data, error } = await db
     .from('grocery_items')
@@ -3661,6 +3714,7 @@ function createGroceryElement(item) {
     </div>
     <div class="check-circle">${item.checked ? '✓' : ''}</div>
     <div class="grocery-item-name">${item.name}</div>
+    ${Number(item.qty) > 1 ? `<span class="grocery-qty">×${Number(item.qty)}</span>` : ''}
     <button class="grocery-item-edit" type="button">Ändra</button>
   `;
   attachGroceryRowGestures(el, item);
@@ -3948,6 +4002,21 @@ function updateGroceryItemInDOM(item) {
   // or another will flow through here via the realtime UPDATE handler.
   const nameEl = el.querySelector('.grocery-item-name');
   if (nameEl) nameEl.textContent = item.name;
+
+  // Quantity badge: create, update or remove it so the row always matches
+  // the stored qty — whoever changed it, on whichever device.
+  const qty = Number(item.qty) || 1;
+  let qtyEl = el.querySelector('.grocery-qty');
+  if (qty > 1) {
+    if (!qtyEl) {
+      qtyEl = document.createElement('span');
+      qtyEl.className = 'grocery-qty';
+      nameEl.insertAdjacentElement('afterend', qtyEl);
+    }
+    qtyEl.textContent = '×' + qty;
+  } else if (qtyEl) {
+    qtyEl.remove();
+  }
 
   el.classList.toggle('checked', item.checked);
   el.querySelector('.check-circle').textContent = item.checked ? '✓' : '';
@@ -4291,6 +4360,27 @@ let editingItemBarcode = null;
 // auto-detected guess and follows the user's name edits until they
 // manually pick a chip — after that, their choice wins.
 let selectedCategory = 'other';
+// Quantity currently shown in the add/edit modal's stepper.
+let selectedQty = 1;
+// The qty column may not exist yet if the code deploys before the migration
+// runs. Same defensive pattern as cookedLogAvailable / ratingsAvailable:
+// probe once, then never write a column the database doesn't have.
+let qtyAvailable = true;
+
+function renderQtyStepper() {
+  document.getElementById('qty-value').textContent = selectedQty;
+  document.getElementById('qty-minus').disabled = selectedQty <= 1;
+  document.getElementById('qty-plus').disabled = selectedQty >= 99;
+  // Hide the whole block if the database can't store a quantity yet.
+  document.getElementById('qty-block').style.display = qtyAvailable ? 'block' : 'none';
+}
+
+document.getElementById('qty-minus').addEventListener('click', () => {
+  if (selectedQty > 1) { selectedQty--; renderQtyStepper(); }
+});
+document.getElementById('qty-plus').addEventListener('click', () => {
+  if (selectedQty < 99) { selectedQty++; renderQtyStepper(); }
+});
 let userPickedCategory = false;
 
 // Rebuilds the grid of category chips, highlighting the selected one.
@@ -4341,6 +4431,10 @@ function openConfirmModal(barcode, prefilledName, source, cachedCategory) {
   }
   renderCategoryPicker();
 
+  // A fresh scan always starts at 1.
+  selectedQty = 1;
+  renderQtyStepper();
+
   // Little meta line under the input: shows the barcode for context and
   // where the prefill came from. Helps you trust what you're seeing.
   const sourceLabel = {
@@ -4387,6 +4481,9 @@ function openGroceryEditModal(item) {
   }
   renderCategoryPicker();
 
+  selectedQty = Math.min(99, Math.max(1, Number(item.qty) || 1));
+  renderQtyStepper();
+
   // Meta line: show barcode if we have one, otherwise a gentle nudge.
   document.getElementById('confirm-product-meta').textContent =
     item.barcode ? `Streckkod: ${item.barcode}` : 'Ändringar sparas direkt';
@@ -4411,7 +4508,7 @@ function closeConfirmModal() {
 // One helper used by both the fast-path (cache hit with category) and the
 // slow-path confirm modal. Centralizing means the toast copy, error
 // handling, and cache-upsert policy stay consistent in one place.
-async function addScannedItemToList({ barcode, name, category, upsertCache }) {
+async function addScannedItemToList({ barcode, name, category, qty, upsertCache }) {
   if (!currentGroceryListId) {
     currentGroceryListId = await getOrCreateGroceryList();
   }
@@ -4423,13 +4520,15 @@ async function addScannedItemToList({ barcode, name, category, upsertCache }) {
   // We write `barcode` onto the grocery row so that editing the item
   // later can update the corresponding product_cache entry. Manually-typed
   // items will always have a null barcode — that's expected.
-  const { error: addError } = await db.from('grocery_items').insert({
+  const row = {
     grocery_list_id: currentGroceryListId,
     name,
     checked: false,
     category,
     barcode,
-  });
+  };
+  if (qtyAvailable && Number(qty) > 1) row.qty = Number(qty);
+  const { error: addError } = await db.from('grocery_items').insert(row);
   if (addError) {
     console.error('Grocery add failed:', addError.message);
     showToast('Kunde inte lägga till vara 😕');
@@ -4471,6 +4570,7 @@ async function saveConfirmedProduct() {
   const name = document.getElementById('confirm-product-name').value.trim();
   if (!name) return;
   const category = selectedCategory;
+  const qty = selectedQty;
 
   if (editingItemId) {
     // ── EDIT MODE ──
@@ -4481,9 +4581,10 @@ async function saveConfirmedProduct() {
 
     closeConfirmModal();
 
+    const updates = qtyAvailable ? { name, category, qty } : { name, category };
     const { error: updateError } = await db
       .from('grocery_items')
-      .update({ name, category })
+      .update(updates)
       .eq('id', itemId);
     if (updateError) {
       console.error('Update failed:', updateError.message);
@@ -4495,7 +4596,7 @@ async function saveConfirmedProduct() {
     // category changed (e.g. Frukt & Grönt → Drycker).
     const idx = groceryItems.findIndex(i => i.id === itemId);
     if (idx !== -1) {
-      groceryItems[idx] = { ...groceryItems[idx], name, category };
+      groceryItems[idx] = { ...groceryItems[idx], ...updates };
     }
     renderGrocery(true);
 
@@ -4521,7 +4622,7 @@ async function saveConfirmedProduct() {
 
   closeConfirmModal();
 
-  const ok = await addScannedItemToList({ barcode, name, category, upsertCache: true });
+  const ok = await addScannedItemToList({ barcode, name, category, qty, upsertCache: true });
   if (!ok) return;
 
   // Keep the user on the scan screen so they can scan the next item.
