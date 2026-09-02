@@ -1178,6 +1178,14 @@
     margin-bottom: 6px;
     display: block;
   }
+  /* Small grey helper line under a label (e.g. the sub-heading tip) */
+  .modal-hint {
+    font-size: 0.72rem;
+    color: var(--gray-3);
+    line-height: 1.45;
+    margin: -2px 0 8px;
+    display: block;
+  }
   .modal-input, .modal-textarea {
     width: 100%;
     background: var(--gray-1);
@@ -1549,10 +1557,11 @@
   .detail-ingredient {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 9px 0;
+    gap: 14px;
+    padding: 13px 0;
     border-bottom: 1px solid var(--gray-2);
-    font-size: 0.88rem;
+    font-size: 0.92rem;
+    line-height: 1.5;
     color: var(--black);
   }
   .detail-ingredient:last-child { border-bottom: none; }
@@ -1571,7 +1580,7 @@
     letter-spacing: 0.05em;
     text-transform: uppercase;
     color: var(--orange);
-    margin: 16px 0 4px;
+    margin: 28px 0 8px;
   }
   .detail-ingredient-heading:first-child { margin-top: 0; }
   .detail-steps { display: flex; flex-direction: column; gap: 6px; }
@@ -2605,6 +2614,7 @@
       <label class="modal-label">Kategori</label>
       <input class="modal-input" id="recipe-tag-input" type="search" placeholder="t.ex. Pasta, Familj, Soppa..." autocomplete="new-password" autocorrect="off" autocapitalize="sentences" />
       <label class="modal-label">Ingredienser (en per rad)</label>
+      <span class="modal-hint">Avsluta en rad med : för att skapa en underrubrik, t.ex. Såsen:</span>
       <textarea class="modal-textarea" id="recipe-ingredients-input" placeholder="200g pasta&#10;2 ägg&#10;100g parmesan&#10;guanciale" autocomplete="new-password" autocorrect="off" autocapitalize="sentences" spellcheck="false"></textarea>
       <label class="modal-label">Steg (ett per rad)</label>
       <textarea class="modal-textarea" id="recipe-steps-input" placeholder="Koka pasta al dente&#10;Blanda ägg och ost&#10;Blanda allt utanför plattan" autocomplete="new-password" autocorrect="off" autocapitalize="sentences" spellcheck="false"></textarea>
@@ -2825,7 +2835,7 @@ function loadZxing() {
 // On every deploy, bump APP_VERSION here AND the "version" field in
 // version.json. When the two don't match, show the banner so users
 // can reload into the new code. Skip-fails silently when offline.
-const APP_VERSION = '2.16.0';
+const APP_VERSION = '2.16.1';
 
 // Show the running version as a small footer in the account menu.
 document.getElementById('account-version').textContent = `Version ${APP_VERSION}`;
