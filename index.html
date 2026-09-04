@@ -548,6 +548,32 @@
     transition: opacity 0.15s;
   }
   .delete-reveal.past-threshold .delete-reveal-label { opacity: 1; }
+
+  /* Mirror of .delete-reveal for the opposite gesture: swipe a recipe card
+     right to put it in the week. Left edge, orange instead of red, so the
+     two directions can never be confused for one another. */
+  .plan-reveal {
+    position: absolute;
+    top: 0; left: 0; bottom: 0;
+    width: 0;
+    background: var(--orange);
+    display: none;
+    align-items: center;
+    justify-content: flex-start;
+    padding-left: 18px;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .plan-reveal.active { display: flex; }
+  .plan-reveal-label {
+    color: white;
+    font-size: 0.8rem;
+    font-weight: 600;
+    white-space: nowrap;
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+  .plan-reveal.past-threshold .plan-reveal-label { opacity: 1; }
   .grocery-item.swiping {
     /* While the finger is down we want the row to follow instantly,
        so we turn the transform transition off during the drag. */
@@ -931,6 +957,24 @@
   .recipe-plan-btn:hover { background: var(--gray-2); color: var(--gray-4); }
   .recipe-plan-btn.active { background: var(--orange-light); color: var(--orange); }
   .recipe-plan-btn.active:hover { background: var(--orange-mid); }
+
+  /* A recipe card that carries the swipe gesture: it has to clip the reveal
+     behind it, and pan-y lets a vertical scroll through untouched so the
+     list still scrolls normally. The hover scale is dropped here because it
+     fights the translateX the drag writes onto the same property. */
+  .recipe-card.swipeable {
+    position: relative;
+    overflow: hidden;
+    touch-action: pan-y;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .recipe-card.swipeable:hover { transform: none; box-shadow: none; }
+  .recipe-card.swiping { transition: none; }
+  /* With the plan button gone, this inset edge is the only thing left saying
+     "already in the week" in the recipe list. Same trick as .foodbox-card.overdue. */
+  .recipe-card.is-planned,
+  .recipe-card.is-planned:hover { box-shadow: inset 0 0 0 1.5px var(--orange-mid); }
   #home-empty { display: none; }
 
   /* Matches the 24px gap already used between the grocery card and
@@ -2432,7 +2476,7 @@
       <div class="list-empty" id="home-empty">
         <div class="list-empty-icon">🗓️</div>
         <div class="list-empty-title">Inget planerat än</div>
-        <div class="list-empty-sub">Gå till Recept och markera vad ni ska laga den här veckan</div>
+        <div class="list-empty-sub">Gå till Recept och svep höger på det ni ska laga den här veckan</div>
         <button class="list-empty-btn" id="home-go-recipes">Bläddra recept</button>
       </div>
 
@@ -2529,13 +2573,14 @@
   <button class="update-banner-btn" id="update-reload" type="button">Ladda om</button>
 </div>
 
-<!-- ADD FOOD BOX MANUALLY MODAL -->
-<!-- For food cooked without a saved recipe. Name only — the emoji defaults
-     to 🍽 so this stays a two-tap action. -->
+<!-- ADD / EDIT FOOD BOX MODAL -->
+<!-- Doubles as the edit sheet: tapping a food box row opens this same modal
+     pre-filled, so there is only one place where a box's name and date live.
+     The emoji still defaults to 🍽 and isn't editable — it stays a fast sheet. -->
 <div class="modal-overlay" id="foodbox-modal">
   <div class="modal">
     <div class="modal-handle"></div>
-    <div class="modal-title">Lägg till matlåda</div>
+    <div class="modal-title" id="foodbox-modal-title">Lägg till matlåda</div>
     <label class="modal-label">Vad lagade ni?</label>
     <input
       class="modal-input"
@@ -2545,6 +2590,9 @@
       autocomplete="off"
       autocorrect="off"
       autocapitalize="sentences" />
+    <label class="modal-label">Lagad</label>
+    <span class="modal-hint">Dagräkningen utgår från det här datumet.</span>
+    <input class="modal-input" id="foodbox-date-input" type="date" />
     <button class="modal-save-btn" id="foodbox-save-btn" type="button">Lägg till</button>
   </div>
 </div>
@@ -2835,7 +2883,7 @@ function loadZxing() {
 // On every deploy, bump APP_VERSION here AND the "version" field in
 // version.json. When the two don't match, show the banner so users
 // can reload into the new code. Skip-fails silently when offline.
-const APP_VERSION = '2.16.1';
+const APP_VERSION = '2.17.0';
 
 // Show the running version as a small footer in the account menu.
 document.getElementById('account-version').textContent = `Version ${APP_VERSION}`;
@@ -3222,34 +3270,94 @@ document.getElementById('admin-refresh').addEventListener('click', loadAdminStat
 // ── ADD A FOOD BOX BY HAND ──
 // Same cooked_log row as a recipe-based box, just with recipe_id left null
 // and a default emoji — so it sorts, ages, and swipes exactly the same.
-function openFoodboxModal() {
+// null = the sheet is in "add" mode, an id = it is editing that box.
+let editingFoodboxId = null;
+
+// <input type="date"> only speaks local YYYY-MM-DD. Building the string by
+// hand rather than via toISOString(), which would convert to UTC and hand
+// back yesterday for anything cooked late in the evening.
+function toDateInputValue(dateStr) {
+  const d = dateStr ? new Date(dateStr) : new Date();
+  const pad = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+// Going the other way: an untouched date keeps its original timestamp, so
+// saving the sheet twice can't quietly move the time. A genuinely new date
+// lands at 12:00 local — safely away from both midnight edges in any zone.
+function dateInputToTimestamp(value, originalStr) {
+  if (!value) return (originalStr ? new Date(originalStr) : new Date()).toISOString();
+  const [y, m, d] = value.split('-').map(Number);
+  if (originalStr) {
+    const base = new Date(originalStr);
+    if (base.getFullYear() === y && base.getMonth() === m - 1 && base.getDate() === d) {
+      return base.toISOString();
+    }
+  }
+  return new Date(y, m - 1, d, 12, 0, 0).toISOString();
+}
+
+function openFoodboxModal(entry = null) {
+  editingFoodboxId = entry ? entry.id : null;
   const input = document.getElementById('foodbox-name-input');
-  input.value = '';
+  input.value = entry ? entry.recipe_name : '';
+  document.getElementById('foodbox-date-input').value = toDateInputValue(entry ? entry.cooked_at : null);
+  document.getElementById('foodbox-modal-title').textContent = entry ? 'Ändra matlåda' : 'Lägg till matlåda';
+  document.getElementById('foodbox-save-btn').textContent = entry ? 'Spara' : 'Lägg till';
   pushModalHistory();
   document.getElementById('foodbox-modal').classList.add('open');
-  setTimeout(() => input.focus(), 350);
+  // Only autofocus when adding — on an edit the keyboard would cover the
+  // date field, which is the reason you opened the sheet.
+  if (!entry) setTimeout(() => input.focus(), 350);
 }
 
 function closeFoodboxModal() {
   document.getElementById('foodbox-modal').classList.remove('open');
+  editingFoodboxId = null;
   popModalHistory();
 }
 
-async function saveManualFoodbox() {
+async function saveFoodbox() {
   const input = document.getElementById('foodbox-name-input');
   const name = input.value.trim();
   if (!name) { input.focus(); return; }
 
   if (!cookedLogAvailable) { showToast('Matlådor är inte aktiverade än 😕'); return; }
 
+  const dateValue = document.getElementById('foodbox-date-input').value;
+  const id = editingFoodboxId;
   closeFoodboxModal();
 
+  // ── Edit an existing box ──
+  if (id) {
+    const entry = cookedLog.find(e => e.id === id);
+    const cookedAt = dateInputToTimestamp(dateValue, entry ? entry.cooked_at : null);
+    // .select() so a row count comes back: if the UPDATE policy is missing
+    // in Supabase, RLS filters the row out and the update succeeds while
+    // changing nothing. Without this the app would cheerfully say "sparad".
+    const { data, error } = await db.from('cooked_log')
+      .update({ recipe_name: name, cooked_at: cookedAt })
+      .eq('id', id)
+      .select();
+    if (error || !data || data.length === 0) {
+      console.warn('Could not update food box:', error ? error.message : 'no rows updated (missing UPDATE policy?)');
+      showToast('Kunde inte spara 😕');
+      return;
+    }
+    if (entry) { entry.recipe_name = name; entry.cooked_at = cookedAt; }
+    renderHomeCookedLog();
+    showToast('Matlådan uppdaterad ✏️');
+    return;
+  }
+
+  // ── Add a new one ──
   const { data, error } = await db.from('cooked_log').insert({
     household_id: currentHousehold.id,
     recipe_id: null,
     recipe_name: name,
     emoji: '🍽',
     image_url: null,
+    cooked_at: dateInputToTimestamp(dateValue, null),
     created_by: currentUser?.id || null
   }).select().single();
 
@@ -3265,18 +3373,20 @@ async function saveManualFoodbox() {
   showToast(`${name} tillagd 🍱`);
 }
 
-document.getElementById('foodbox-add-row').addEventListener('click', openFoodboxModal);
-document.getElementById('foodbox-save-btn').addEventListener('click', saveManualFoodbox);
+document.getElementById('foodbox-add-row').addEventListener('click', () => openFoodboxModal());
+document.getElementById('foodbox-save-btn').addEventListener('click', saveFoodbox);
 document.getElementById('foodbox-name-input').addEventListener('keydown', e => {
-  if (e.key === 'Enter') saveManualFoodbox();
+  if (e.key === 'Enter') saveFoodbox();
 });
 document.getElementById('foodbox-modal').addEventListener('click', e => {
   if (e.target.id === 'foodbox-modal') closeFoodboxModal();
 });
 
 // Swipe-to-delete for a food box row — same gesture, threshold, and red
-// reveal as the grocery list's attachGroceryRowGestures, minus the
-// long-press edit reveal (a food box has nothing to edit, only remove).
+// reveal as the grocery list's attachGroceryRowGestures. A tap that never
+// turned into a swipe opens the edit sheet instead, which is why the tap is
+// handled here rather than as a separate click listener: a click would also
+// fire at the end of a swipe.
 // The DB delete is optimistic and fires in parallel with the slide-out
 // animation, then the row is dropped from the DOM once that finishes —
 // deliberately not a full re-render, so the animation gets to play out.
@@ -3318,8 +3428,14 @@ function attachFoodboxSwipe(el, entry) {
     }
   });
 
-  el.addEventListener('pointerup', () => {
-    if (!isSwipe) { startX = startY = null; return; }
+  el.addEventListener('pointerup', (e) => {
+    if (startX === null) return;
+    if (!isSwipe) {
+      const moved = Math.abs(e.clientX - startX) + Math.abs(e.clientY - startY);
+      startX = startY = null;
+      if (moved < SWIPE_CLAIM_PX && !el.classList.contains('deleting')) openFoodboxModal(entry);
+      return;
+    }
     el.classList.remove('swiping');
 
     if (currentDx < -DELETE_THRESHOLD) {
@@ -3363,6 +3479,12 @@ function subscribeToCookedLog() {
       if (payload.eventType === 'INSERT') {
         if (!cookedLog.find(e => e.id === payload.new.id)) {
           cookedLog.unshift(mapCookedLog(payload.new));
+          renderHomeCookedLog();
+        }
+      } else if (payload.eventType === 'UPDATE') {
+        const i = cookedLog.findIndex(e => e.id === payload.new.id);
+        if (i !== -1) {
+          cookedLog[i] = mapCookedLog(payload.new);
           renderHomeCookedLog();
         }
       } else if (payload.eventType === 'DELETE') {
@@ -4943,22 +5065,87 @@ function renderRecipes() {
 
   filtered.forEach(recipe => {
     const el = document.createElement('div');
-    el.className = 'recipe-card';
+    el.className = 'recipe-card swipeable' + (recipe.planned ? ' is-planned' : '');
     el.innerHTML = `
+      <div class="plan-reveal"><span class="plan-reveal-label">${recipe.planned ? 'Ta bort från veckan' : 'Planera 🗓️'}</span></div>
       ${recipeThumbHtml(recipe)}
       <div class="recipe-info">
         <div class="recipe-name">${recipe.name}</div>
         ${recipeMetaRowHtml(recipe)}
       </div>
-      <button class="recipe-plan-btn${recipe.planned ? ' active' : ''}" title="${recipe.planned ? 'Ta bort från veckan' : 'Lägg till i veckan'}">${recipe.planned ? '✓' : '📅'}</button>
     `;
-    el.addEventListener('click', () => openRecipeDetail(recipe));
-    el.querySelector('.recipe-plan-btn').addEventListener('click', (e) => {
-      e.stopPropagation();
-      togglePlanned(recipe);
-    });
+    // No click listener here — attachRecipePlanSwipe opens the detail page
+    // itself when the gesture turned out to be a plain tap.
+    attachRecipePlanSwipe(el, recipe);
     list.appendChild(el);
   });
+}
+
+// Swipe a recipe card right to put it in the week (or take it out again).
+// Deliberately the mirror image of attachFoodboxSwipe: same claim distance
+// and same 80px threshold, opposite direction — so no card ever has to guess
+// which of the two gestures a finger meant.
+// The tap is handled in pointerup rather than as a click listener, because a
+// click also fires at the end of a swipe and would open the detail page on
+// top of the action you just performed.
+function attachRecipePlanSwipe(el, recipe) {
+  let startX = null, startY = null;
+  let currentDx = 0;
+  let isSwipe = false;
+
+  const SWIPE_CLAIM_PX = 10;
+  const PLAN_THRESHOLD = 80;
+
+  function reset() {
+    el.classList.remove('swiping');
+    el.style.transform = '';
+    const reveal = el.querySelector('.plan-reveal');
+    if (reveal) { reveal.style.width = '0'; reveal.classList.remove('active', 'past-threshold'); }
+    startX = startY = null;
+    currentDx = 0;
+    isSwipe = false;
+  }
+
+  el.addEventListener('pointerdown', (e) => {
+    startX = e.clientX;
+    startY = e.clientY;
+    currentDx = 0;
+    isSwipe = false;
+    try { el.setPointerCapture(e.pointerId); } catch (_) {}
+  });
+
+  el.addEventListener('pointermove', (e) => {
+    if (startX === null) return;
+    const dx = e.clientX - startX;
+    const dy = e.clientY - startY;
+
+    if (!isSwipe && dx > SWIPE_CLAIM_PX && Math.abs(dx) > Math.abs(dy)) {
+      isSwipe = true;
+      el.classList.add('swiping');
+    }
+    if (isSwipe) {
+      currentDx = Math.max(0, dx);
+      el.style.transform = `translateX(${currentDx}px)`;
+      const reveal = el.querySelector('.plan-reveal');
+      if (reveal) {
+        reveal.classList.add('active');
+        reveal.style.width = currentDx + 'px';
+        reveal.classList.toggle('past-threshold', currentDx > PLAN_THRESHOLD);
+      }
+    }
+  });
+
+  el.addEventListener('pointerup', (e) => {
+    if (startX === null) return;
+    const wasSwipe = isSwipe;
+    const passed = isSwipe && currentDx > PLAN_THRESHOLD;
+    const moved = Math.abs(e.clientX - startX) + Math.abs(e.clientY - startY);
+    reset();
+    if (passed) { togglePlanned(recipe); return; }
+    if (!wasSwipe && moved < SWIPE_CLAIM_PX) openRecipeDetail(recipe);
+  });
+
+  el.addEventListener('pointercancel', reset);
 }
 
 document.getElementById('recipe-search').addEventListener('input', renderRecipes);

@@ -64,6 +64,25 @@ WITH CHECK (
   )
 );
 
+-- Added v2.17.0: food boxes are editable (name + cooked date), so members
+-- need UPDATE as well. Also lives in supabase-cooked-log-edit.sql for anyone
+-- who ran this file before that.
+DROP POLICY IF EXISTS "Members can edit their cooked log" ON cooked_log;
+CREATE POLICY "Members can edit their cooked log"
+ON cooked_log FOR UPDATE
+USING (
+  household_id IN (
+    SELECT household_id FROM household_members
+    WHERE user_id = auth.uid()
+  )
+)
+WITH CHECK (
+  household_id IN (
+    SELECT household_id FROM household_members
+    WHERE user_id = auth.uid()
+  )
+);
+
 DROP POLICY IF EXISTS "Members can remove from their cooked log" ON cooked_log;
 CREATE POLICY "Members can remove from their cooked log"
 ON cooked_log FOR DELETE
