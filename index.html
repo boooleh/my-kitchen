@@ -1627,6 +1627,32 @@
     margin: 28px 0 8px;
   }
   .detail-ingredient-heading:first-child { margin-top: 0; }
+  /* Tillbehör: chosen sides as chips + a small search under them */
+  .sides-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+  .sides-chips:empty { display: none; }
+  .sides-chip {
+    display: flex; align-items: center; gap: 8px;
+    background: var(--gray-1);
+    border-radius: 999px;
+    padding: 8px 8px 8px 14px;
+    font-size: 0.85rem;
+    color: var(--black);
+  }
+  .sides-chip button {
+    border: none; background: none; cursor: pointer;
+    color: var(--gray-3); font-size: 1.1rem; line-height: 1;
+    width: 24px; height: 24px; border-radius: 50%;
+  }
+  .sides-chip button:hover { color: var(--orange); }
+  .sides-results { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+  .sides-result {
+    text-align: left; border: none; cursor: pointer;
+    background: var(--gray-1);
+    border-radius: var(--radius-sm);
+    padding: 12px 14px;
+    font: inherit; font-size: 0.88rem; color: var(--black);
+  }
+  .sides-result:hover { background: var(--gray-2); }
   .detail-steps { display: flex; flex-direction: column; gap: 6px; }
   .detail-step {
     display: flex;
@@ -2666,6 +2692,13 @@
       <textarea class="modal-textarea" id="recipe-ingredients-input" placeholder="200g pasta&#10;2 ägg&#10;100g parmesan&#10;guanciale" autocomplete="new-password" autocorrect="off" autocapitalize="sentences" spellcheck="false"></textarea>
       <label class="modal-label">Steg (ett per rad)</label>
       <textarea class="modal-textarea" id="recipe-steps-input" placeholder="Koka pasta al dente&#10;Blanda ägg och ost&#10;Blanda allt utanför plattan" autocomplete="new-password" autocorrect="off" autocapitalize="sentences" spellcheck="false"></textarea>
+      <div id="sides-section">
+        <label class="modal-label">Tillbehör</label>
+        <span class="modal-hint">Recept som passar till, t.ex. en sås eller sallad</span>
+        <div class="sides-chips" id="sides-chips"></div>
+        <input class="modal-input" id="sides-search" type="search" placeholder="Sök recept..." autocomplete="new-password" autocorrect="off" autocapitalize="off" />
+        <div class="sides-results" id="sides-results"></div>
+      </div>
     </form>
 
   </div>
@@ -2700,6 +2733,10 @@
     <div class="detail-section">
       <div class="detail-section-title">Steg</div>
       <div class="detail-steps" id="detail-steps"></div>
+    </div>
+    <div class="detail-section" id="detail-sides-section" style="display:none">
+      <div class="detail-section-title">Passar till</div>
+      <div id="detail-sides"></div>
     </div>
   </div>
   <div class="detail-actions">
@@ -2841,6 +2878,9 @@ db.from('households').select('count', { count: 'exact', head: true })
 let isAppAdmin = false;
 let groceryItems = [];
 let recipes = [];
+let recipeSides = {};      // recipe id -> [ids of recipes that go with it]
+let sidesAvailable = true; // flips off if the recipe_sides table doesn't exist yet
+let selectedSides = [];    // sides picked on the add/edit page
 let cookedLog = [];
 let publicRecipes = [];
 let activeFilter = 'all';
@@ -2883,7 +2923,7 @@ function loadZxing() {
 // On every deploy, bump APP_VERSION here AND the "version" field in
 // version.json. When the two don't match, show the banner so users
 // can reload into the new code. Skip-fails silently when offline.
-const APP_VERSION = '2.17.0';
+const APP_VERSION = '2.18.0';
 
 // Show the running version as a small footer in the account menu.
 document.getElementById('account-version').textContent = `Version ${APP_VERSION}`;
@@ -3619,8 +3659,101 @@ async function loadRecipes() {
   // Sorted here rather than in the query — Postgres would use its own collation,
   // which doesn't match Swedish alphabetical order.
   recipes = (data || []).map(mapRecipe).sort(byName);
+  await loadRecipeSides();
   renderRecipes();
 }
+
+// ── TILLBEHÖR ("Passar till") ──
+// A side is just another recipe, linked through the recipe_sides table. Same
+// safety net as ratings: if the table doesn't exist yet, sidesAvailable flips
+// off and the feature quietly disappears instead of breaking the recipes.
+function looksLikeMissingSidesTable(error) {
+  const msg = (error?.message || '').toLowerCase();
+  return error?.code === 'PGRST205' || msg.includes('recipe_sides');
+}
+
+async function loadRecipeSides() {
+  if (!sidesAvailable) return;
+  const { data, error } = await db.from('recipe_sides').select('recipe_id, side_recipe_id, sort_order');
+  if (error) {
+    if (looksLikeMissingSidesTable(error)) {
+      sidesAvailable = false;
+      console.warn('recipe_sides not available — run supabase-recipe-sides.sql to enable sides.');
+    } else {
+      console.error('Error loading sides:', error.message);
+    }
+    return;
+  }
+  const map = {};
+  (data || []).sort((a, b) => a.sort_order - b.sort_order).forEach(row => {
+    (map[row.recipe_id] = map[row.recipe_id] || []).push(row.side_recipe_id);
+  });
+  recipeSides = map;
+}
+
+// Replaces all links for one recipe: delete the old ones, insert the new ones.
+async function saveRecipeSides(recipeId, sideIds) {
+  if (!sidesAvailable) return true;
+  const { error: delErr } = await db.from('recipe_sides').delete().eq('recipe_id', recipeId);
+  if (delErr) { console.error('Error clearing sides:', delErr.message); return { error: 'Tillbehören kunde inte sparas' }; }
+  if (sideIds.length > 0) {
+    const { error: insErr } = await db.from('recipe_sides').insert(
+      sideIds.map((side_recipe_id, i) => ({ recipe_id: recipeId, side_recipe_id, sort_order: i }))
+    );
+    if (insErr) { console.error('Error saving sides:', insErr.message); return { error: 'Tillbehören kunde inte sparas' }; }
+  }
+  recipeSides[recipeId] = sideIds.slice();
+  return true;
+}
+
+// The picker on the add/edit page: chosen sides as chips, plus a short list of
+// suggestions underneath. With nothing typed it suggests recipes tagged
+// "Tillbehör"; typing searches all your recipes by name.
+function renderSidesPicker() {
+  const chips = document.getElementById('sides-chips');
+  const results = document.getElementById('sides-results');
+  chips.innerHTML = '';
+  results.innerHTML = '';
+
+  selectedSides.forEach(id => {
+    const r = recipes.find(x => x.id === id);
+    if (!r) return;
+    const chip = document.createElement('div');
+    chip.className = 'sides-chip';
+    const label = document.createElement('span');
+    label.textContent = `${r.emoji} ${r.name}`;
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.setAttribute('aria-label', 'Ta bort ' + r.name);
+    remove.textContent = '×';
+    remove.addEventListener('click', () => {
+      selectedSides = selectedSides.filter(x => x !== id);
+      renderSidesPicker();
+    });
+    chip.append(label, remove);
+    chips.appendChild(chip);
+  });
+
+  const query = document.getElementById('sides-search').value.trim().toLowerCase();
+  recipes
+    .filter(r => r.id !== editingRecipeId && !selectedSides.includes(r.id) &&
+      (query ? r.name.toLowerCase().includes(query) : r.tag.toLowerCase() === 'tillbehör'))
+    .slice(0, 6)
+    .forEach(r => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'sides-result';
+      btn.textContent = `${r.emoji} ${r.name}`;
+      btn.addEventListener('click', () => {
+        selectedSides.push(r.id);
+        document.getElementById('sides-search').value = '';
+        renderSidesPicker();
+      });
+      results.appendChild(btn);
+    });
+}
+
+document.getElementById('sides-search').addEventListener('input', renderSidesPicker);
 
 async function fetchOneRecipe(id) {
   const { data, error } = await db
@@ -3655,6 +3788,7 @@ function subscribeToRecipes() {
       } else if (payload.eventType === 'UPDATE') {
         // Wait briefly so ingredient/step changes are committed before re-fetching
         setTimeout(async () => {
+          await loadRecipeSides(); // links are written before the recipe row, so they're ready now
           const recipe = await fetchOneRecipe(payload.new.id);
           if (!recipe) return;
           const idx = recipes.findIndex(r => r.id === recipe.id);
@@ -3731,6 +3865,10 @@ async function addRecipeToDB(recipeData) {
     );
     if (stepErr) { console.error('Error saving steps:', stepErr.message); return { error: 'Stegen kunde inte sparas' }; }
   }
+  if (recipeData.sideIds && recipeData.sideIds.length > 0) {
+    const sideRes = await saveRecipeSides(newRecipe.id, recipeData.sideIds);
+    if (sideRes?.error) return sideRes;
+  }
   return newRecipe.id;
 }
 
@@ -3754,6 +3892,13 @@ async function updateRecipeInDB(id, recipeData) {
       recipeData.steps.map((text, i) => ({ recipe_id: id, text, sort_order: i }))
     );
     if (stepErr) { console.error('Error updating steps:', stepErr.message); return { error: 'Stegen kunde inte sparas' }; }
+  }
+
+  // Sides can only be linked between your own household's recipes, so an admin
+  // editing someone else's public recipe skips this.
+  if (recipeData.sideIds && recipes.some(r => r.id === id)) {
+    const sideRes = await saveRecipeSides(id, recipeData.sideIds);
+    if (sideRes?.error) return sideRes;
   }
 
   const updatePayload = {
@@ -5302,6 +5447,31 @@ function openRecipeDetail(recipe) {
       el.querySelector('.detail-step-check').textContent = el.classList.contains('done') ? '✓' : '';
     });
   });
+  // ── Passar till ──
+  const sidesSection = document.getElementById('detail-sides-section');
+  const sidesDiv = document.getElementById('detail-sides');
+  const sideRecipes = (recipeSides[recipe.id] || [])
+    .map(id => recipes.find(r => r.id === id) || publicRecipes.find(r => r.id === id))
+    .filter(Boolean);
+  sidesDiv.innerHTML = '';
+  sidesSection.style.display = sideRecipes.length ? '' : 'none';
+  sideRecipes.forEach(side => {
+    const el = document.createElement('div');
+    el.className = 'recipe-card';
+    el.innerHTML = `
+      ${recipeThumbHtml(side)}
+      <div class="recipe-info">
+        <div class="recipe-name">${side.name}</div>
+        ${recipeMetaRowHtml(side)}
+      </div>
+    `;
+    el.addEventListener('click', () => {
+      openRecipeDetail(side);
+      document.querySelector('#detail-modal .detail-scroll').scrollTop = 0;
+    });
+    sidesDiv.appendChild(el);
+  });
+
   const isOwnRecipe = recipe.created_by === currentUser?.id;
   const isFromOtherHousehold = recipe.household_id !== currentHousehold?.id;
   // Moderation only applies to someone else's PUBLIC recipe. Your own
@@ -5323,7 +5493,9 @@ function openRecipeDetail(recipe) {
   const hasMenu = isOwnRecipe || isFromOtherHousehold;
   document.getElementById('detail-menu-btn').style.display = hasMenu ? '' : 'none';
 
-  pushModalHistory();
+  // Tapping a side while the detail is already open swaps the content in place.
+  // Pushing another history entry then would leave one behind on close.
+  if (!document.getElementById('detail-modal').classList.contains('open')) pushModalHistory();
   document.getElementById('detail-modal').classList.add('open');
 }
 
@@ -5697,6 +5869,10 @@ function resetAddModal() {
   document.getElementById('modal-save-btn').textContent = 'Spara recept';
   document.getElementById('modal-save-btn').disabled = false;
   MODAL_FIELDS.forEach(id => document.getElementById(id).value = '');
+  selectedSides = [];
+  document.getElementById('sides-search').value = '';
+  document.getElementById('sides-section').style.display = sidesAvailable ? '' : 'none';
+  renderSidesPicker();
   resetPhotoArea();
   switchPickerTab('emoji');
   initEmojiPicker();
@@ -5725,6 +5901,14 @@ function openEditModal(recipe) {
     initEmojiPicker();
     resetPhotoArea();
   }
+
+  // Sides only for your own household's recipes (an admin editing a public
+  // recipe from another household can't link them).
+  selectedSides = (recipeSides[recipe.id] || []).slice();
+  document.getElementById('sides-search').value = '';
+  document.getElementById('sides-section').style.display =
+    (sidesAvailable && recipe.household_id === currentHousehold?.id) ? '' : 'none';
+  renderSidesPicker();
 
   openRecipePage();
 }
@@ -5794,6 +5978,7 @@ document.getElementById('modal-save-btn').addEventListener('click', async () => 
       tag: document.getElementById('recipe-tag-input').value.trim() || 'Other',
       ingredients: document.getElementById('recipe-ingredients-input').value.trim().split('\n').filter(Boolean),
       steps: document.getElementById('recipe-steps-input').value.trim().split('\n').filter(Boolean),
+      sideIds: selectedSides.slice(),
       keepExistingImage: pickerMode === 'photo' && !selectedImageFile // editing, no new file chosen
     };
 
