@@ -1078,18 +1078,21 @@
     font-family: 'Plus Jakarta Sans', sans-serif;
     font-size: 0.85rem;
     font-weight: 600;
-    color: var(--orange);
+    color: #c2410c;
   }
   .freezer-banner.show { display: flex; }
   .freezer-banner-icon { font-size: 1.2rem; flex-shrink: 0; }
   .freezer-banner-text { flex: 1; }
-  .freezer-banner.expired { background: #fdecea; color: #d93025; }
+  .freezer-banner.expired { background: #fdecea; color: #b3261e; }
 
   .freezer-card.soon { box-shadow: inset 0 0 0 1.5px var(--orange-mid); }
-  .freezer-card.expired { box-shadow: inset 0 0 0 1.5px #d93025; }
-  .freezer-badge.ok      { background: #eaf7ee; color: #2f8f4e; }
-  .freezer-badge.soon    { background: var(--orange-light); color: var(--orange); }
-  .freezer-badge.expired { background: #fdecea; color: #d93025; }
+  .freezer-card.expired { box-shadow: inset 0 0 0 1.5px #b3261e; }
+  /* Text colours chosen to pass 4.5:1 contrast on their tint (WCAG AA). */
+  .freezer-badge { font-size: 0.7rem; }
+  .freezer-badge.ok      { background: #eaf7ee; color: #1f7a3d; }
+  .freezer-badge.soon    { background: var(--orange-light); color: #c2410c; }
+  .freezer-badge.expired { background: #fdecea; color: #b3261e; }
+  .modal-hint.error { color: #b3261e; }
 
   /* Quiet text button under Spara, only shown when editing an item. */
   .freezer-remove-btn {
@@ -1102,7 +1105,7 @@
     font-family: 'Plus Jakarta Sans', sans-serif;
     font-size: 0.9rem;
     font-weight: 600;
-    color: var(--gray-4);
+    color: #666666;
     cursor: pointer;
     display: none;
   }
@@ -3021,7 +3024,7 @@ function loadZxing() {
 // On every deploy, bump APP_VERSION here AND the "version" field in
 // version.json. When the two don't match, show the banner so users
 // can reload into the new code. Skip-fails silently when offline.
-const APP_VERSION = '2.19.0';
+const APP_VERSION = '2.19.1';
 
 // Show the running version as a small footer in the account menu.
 document.getElementById('account-version').textContent = `Version ${APP_VERSION}`;
@@ -3372,6 +3375,7 @@ const FREEZER_TYPES = [
   { key: 'bread', emoji: '🍞', label: 'Bröd & bullar',      months: 3 },
   { key: 'meal',  emoji: '🍲', label: 'Färdigrätt & soppa', months: 3 },
   { key: 'veg',   emoji: '🥦', label: 'Grönsaker & bär',    months: 10 },
+  { key: 'potato', emoji: '🥔', label: 'Potatis & pommes',  months: 10 },
   { key: 'other', emoji: '🧊', label: 'Annat',              months: 3 }
 ];
 // Orange ("snart dålig") starts this many days before the date.
@@ -3381,9 +3385,9 @@ function freezerTypeOf(key) {
   return FREEZER_TYPES.find(t => t.key === key) || FREEZER_TYPES[FREEZER_TYPES.length - 1];
 }
 
-// Item names are typed by the user and end up in innerHTML, so special
+// Names are typed by the user and end up in innerHTML, so special
 // characters (< > & ") are turned into harmless text first.
-function freezerEsc(text) {
+function escapeHtml(text) {
   return String(text).replace(/[&<>"']/g, c => (
     { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
   ));
@@ -3514,7 +3518,7 @@ function renderFreezer() {
       <div class="delete-reveal"><span class="delete-reveal-label">Ta ut</span></div>
       <div class="recipe-emoji">${freezerTypeOf(item.kind).emoji}</div>
       <div class="recipe-info">
-        <div class="recipe-name">${freezerEsc(item.name)}</div>
+        <div class="recipe-name">${escapeHtml(item.name)}</div>
         <div class="recipe-meta">${freezerMetaText(item)}</div>
       </div>
       <div class="foodbox-badge freezer-badge ${status}">${freezerBadgeText(days)}</div>
@@ -3648,7 +3652,9 @@ function renderFreezerQty() {
 
 function updateFreezerExpiryHint() {
   const months = freezerTypeOf(freezerType).months;
-  document.getElementById('freezer-expiry-hint').textContent = freezerExpiryTouched
+  const hint = document.getElementById('freezer-expiry-hint');
+  hint.classList.remove('error');
+  hint.textContent = freezerExpiryTouched
     ? 'Ditt datum. Ändra om du vill.'
     : `Förslag: ${months} mån från fryst-datumet. Ändra om du vill.`;
 }
@@ -3703,6 +3709,16 @@ async function saveFreezerItem() {
   const frozenAt = document.getElementById('freezer-frozen-input').value || dateToStr(new Date());
   const expiresAt = document.getElementById('freezer-expiry-input').value
     || addMonthsToStr(frozenAt, freezerTypeOf(freezerType).months);
+  // ISO dates (YYYY-MM-DD) sort the same as real dates, so a plain < works.
+  // The sheet stays open so nothing typed is lost.
+  if (expiresAt < frozenAt) {
+    const hint = document.getElementById('freezer-expiry-hint');
+    hint.textContent = 'Håller till kan inte vara före fryst-datumet.';
+    hint.classList.add('error');
+    document.getElementById('freezer-expiry-input').focus();
+    return;
+  }
+
   const fields = { name, kind: freezerType, qty: freezerQty, frozen_at: frozenAt, expires_at: expiresAt };
   const id = editingFreezerId;
   closeFreezerModal();
@@ -3781,6 +3797,7 @@ document.getElementById('freezer-qty-plus').addEventListener('click', () => {
 });
 document.getElementById('freezer-frozen-input').addEventListener('change', () => {
   if (!freezerExpiryTouched) applyFreezerSuggestion();
+  else updateFreezerExpiryHint();   // also clears a leftover error message
 });
 document.getElementById('freezer-expiry-input').addEventListener('input', () => {
   freezerExpiryTouched = true;
@@ -4080,9 +4097,13 @@ function subscribeToCookedLog() {
     .on('postgres_changes', {
       event: '*',
       schema: 'public',
-      table: 'cooked_log',
-      filter: `household_id=eq.${currentHousehold.id}`
+      table: 'cooked_log'
     }, (payload) => {
+      // No column filter on purpose: a DELETE event only carries the row's id,
+      // so a household filter would silently drop removals made on the other
+      // phone. INSERT/UPDATE only arrive for rows RLS lets this user see; the
+      // check below is a second guard.
+      if (payload.eventType !== 'DELETE' && payload.new.household_id !== currentHousehold.id) return;
       if (payload.eventType === 'INSERT') {
         if (!cookedLog.find(e => e.id === payload.new.id)) {
           cookedLog.unshift(mapCookedLog(payload.new));
@@ -4095,8 +4116,11 @@ function subscribeToCookedLog() {
           renderHomeCookedLog();
         }
       } else if (payload.eventType === 'DELETE') {
+        const had = cookedLog.some(e => e.id === payload.old.id);
         cookedLog = cookedLog.filter(e => e.id !== payload.old.id);
-        renderHomeCookedLog();
+        // Skipped when we already removed it ourselves (swipe), so the
+        // slide-out animation isn't cut short by our own echo.
+        if (had) renderHomeCookedLog();
       }
     });
 
@@ -5686,14 +5710,14 @@ function renderHomeCookedLog() {
     const el = document.createElement('div');
     el.className = 'recipe-card foodbox-card' + (overdue ? ' overdue' : '');
     const thumb = entry.image_url
-      ? `<img class="recipe-card-img" src="${entry.image_url}" alt="${entry.recipe_name}">`
-      : `<div class="recipe-emoji">${entry.emoji || '🍽'}</div>`;
+      ? `<img class="recipe-card-img" src="${escapeHtml(entry.image_url)}" alt="${escapeHtml(entry.recipe_name)}">`
+      : `<div class="recipe-emoji">${escapeHtml(entry.emoji || '🍽')}</div>`;
     const badgeText = overdue ? 'Töm nu 🗑️' : `Dag ${Math.max(days, 0)} av 6`;
     el.innerHTML = `
       <div class="delete-reveal"><span class="delete-reveal-label">Ta bort</span></div>
       ${thumb}
       <div class="recipe-info">
-        <div class="recipe-name">${entry.recipe_name}</div>
+        <div class="recipe-name">${escapeHtml(entry.recipe_name)}</div>
         <div class="recipe-meta">${cookedDateLabel(entry.cooked_at)}</div>
       </div>
       <div class="foodbox-badge${overdue ? ' overdue' : ''}">${badgeText}</div>
