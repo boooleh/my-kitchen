@@ -111,8 +111,8 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    /* The 44px avatar used to set this height. It's moved to the nav now,
-       so pin the height to keep the header spacing unchanged. */
+    /* The avatar button (40px) sits on the right; pin the height so the
+       header spacing stays the same either way. */
     min-height: 44px;
     margin-bottom: 28px;
   }
@@ -172,15 +172,21 @@
   }
   .nav-btn.active .nav-btn-icon { transform: scale(1.08); }
 
-  /* The account avatar gets a filled circle so it reads as "you",
-     not as a fourth destination. */
-  .nav-avatar {
-    width: 26px; height: 26px;
+  /* The account avatar lives in the header (top right) on every screen, so
+     the nav only holds the three places you go every day. A filled circle
+     makes it read as "you", not as a destination. */
+  .header-avatar {
+    width: 40px; height: 40px;
+    border: none; padding: 0;
     border-radius: 50%;
     background: var(--orange-light);
     display: flex; align-items: center; justify-content: center;
-    font-size: 0.95rem;
+    font-size: 1.2rem; line-height: 1;
+    cursor: pointer;
+    transition: transform 0.2s var(--ease-spring);
+    -webkit-tap-highlight-color: transparent;
   }
+  .header-avatar:active { transform: scale(0.92); }
 
   /* ── DESKTOP: SIDE NAV ──
      Above 900px the app becomes a two-column grid: nav on the left,
@@ -233,17 +239,6 @@
     .nav-btn.active { background: var(--orange-light); color: var(--orange); }
     .nav-btn-icon { font-size: 1.15rem; }
 
-    /* margin-top:auto eats all the leftover vertical space in the sidebar,
-       pushing the account button to the bottom the way Slack/Notion do. */
-    .nav-account {
-      margin-top: auto;
-      border-top: 1px solid var(--gray-2);
-      border-radius: 0;
-      padding-top: 16px;
-      margin-bottom: 0;
-    }
-    .nav-account:hover { background: transparent; }
-    .nav-avatar { width: 30px; height: 30px; font-size: 1.05rem; }
   }
 
   /* ── SCREENS ── */
@@ -2573,6 +2568,11 @@
   <div class="header">
     <div class="header-top">
       <div class="logo"><span class="logo-dot"></span> Mitt Kök</div>
+      <!-- Opens the account sheet. Moved here from the nav so the nav only
+           holds Hem, Inköp and Recept. -->
+      <button class="header-avatar" id="nav-account" type="button" aria-label="Konto">
+        <span id="nav-avatar">👩</span>
+      </button>
     </div>
   </div>
 
@@ -2581,11 +2581,6 @@
     <button class="nav-btn" data-tab="home"><span class="nav-btn-icon">🏠</span>Hem</button>
     <button class="nav-btn" data-tab="grocery"><span class="nav-btn-icon">🛒</span>Inköp</button>
     <button class="nav-btn" data-tab="recipes"><span class="nav-btn-icon">📖</span>Recept</button>
-    <!-- No data-tab: this opens the account sheet instead of switching screen,
-         and switchTab() only looks at buttons that have a data-tab. -->
-    <button class="nav-btn nav-account" id="nav-account">
-      <span class="nav-btn-icon nav-avatar" id="nav-avatar">👩</span>Konto
-    </button>
   </div>
 
   <!-- HOME SCREEN -->
