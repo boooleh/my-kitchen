@@ -1059,6 +1059,55 @@
   }
   .foodbox-add-row:hover .foodbox-add-icon { background: var(--white); }
 
+  /* ── FRYSEN ──
+     Reuses .foodbox-card / .foodbox-add-row for the row shape so the freezer
+     looks like Matlådor. Only the status colours are new: green = fine,
+     orange = goes bad within 14 days, red = past its date. */
+  .freezer-banner {
+    display: none;
+    align-items: center;
+    gap: 12px;
+    width: calc(100% - 48px);
+    margin: 0 24px 16px;
+    padding: 12px 14px;
+    background: var(--orange-light);
+    border: none;
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    text-align: left;
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--orange);
+  }
+  .freezer-banner.show { display: flex; }
+  .freezer-banner-icon { font-size: 1.2rem; flex-shrink: 0; }
+  .freezer-banner-text { flex: 1; }
+  .freezer-banner.expired { background: #fdecea; color: #d93025; }
+
+  .freezer-card.soon { box-shadow: inset 0 0 0 1.5px var(--orange-mid); }
+  .freezer-card.expired { box-shadow: inset 0 0 0 1.5px #d93025; }
+  .freezer-badge.ok      { background: #eaf7ee; color: #2f8f4e; }
+  .freezer-badge.soon    { background: var(--orange-light); color: var(--orange); }
+  .freezer-badge.expired { background: #fdecea; color: #d93025; }
+
+  /* Quiet text button under Spara, only shown when editing an item. */
+  .freezer-remove-btn {
+    width: 100%;
+    margin-top: 10px;
+    padding: 12px;
+    background: transparent;
+    border: none;
+    border-radius: var(--radius-md);
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--gray-4);
+    cursor: pointer;
+    display: none;
+  }
+  .freezer-remove-btn:hover { background: var(--gray-1); }
+
   .home-grocery-card {
     display: flex;
     align-items: center;
@@ -2486,6 +2535,12 @@
         <div class="recipes-title">Den här veckan</div>
         <div class="recipes-sub" id="home-count">0 recept planerade</div>
       </div>
+      <!-- Shown only when something in the freezer is about to go bad or is
+           already past its date. Tapping scrolls down to the freezer list. -->
+      <button class="freezer-banner" id="freezer-banner" type="button">
+        <span class="freezer-banner-icon">❄️</span>
+        <span class="freezer-banner-text" id="freezer-banner-text"></span>
+      </button>
       <!-- Grocery snapshot: gives Home something useful even in a week with
            nothing planned, and doubles as a shortcut into Inköp. -->
       <button class="home-grocery-card" id="home-grocery-card">
@@ -2516,6 +2571,16 @@
         <span class="foodbox-add-icon">+</span>
         <span>Lägg till matlåda</span>
       </button>
+
+      <!-- Freezer: hidden entirely until supabase-freezer.sql has been run. -->
+      <div id="freezer-section" style="display:none">
+        <div class="section-label foodbox-label-spacing" id="freezer-label">Frysen</div>
+        <div class="recipe-list" id="freezer-list"></div>
+        <button class="foodbox-add-row" id="freezer-add-row" type="button">
+          <span class="foodbox-add-icon">+</span>
+          <span>Lägg i frysen</span>
+        </button>
+      </div>
     </div>
   </div>
 
@@ -2620,6 +2685,39 @@
     <span class="modal-hint">Dagräkningen utgår från det här datumet.</span>
     <input class="modal-input" id="foodbox-date-input" type="date" />
     <button class="modal-save-btn" id="foodbox-save-btn" type="button">Lägg till</button>
+  </div>
+</div>
+
+<!-- ADD / EDIT FREEZER ITEM -->
+<div class="modal-overlay" id="freezer-modal">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title" id="freezer-modal-title">Lägg i frysen</div>
+    <label class="modal-label">Vad är det?</label>
+    <input
+      class="modal-input"
+      id="freezer-name-input"
+      type="text"
+      placeholder="t.ex. Köttfärssås"
+      autocomplete="off"
+      autocorrect="off"
+      autocapitalize="sentences" />
+    <label class="modal-label">Typ</label>
+    <span class="modal-hint">Appen föreslår hur länge det håller.</span>
+    <div class="category-picker" id="freezer-type-picker"></div>
+    <label class="modal-label">Antal</label>
+    <div class="qty-stepper">
+      <button class="qty-btn" id="freezer-qty-minus" type="button" aria-label="Minska antal">−</button>
+      <span class="qty-value" id="freezer-qty-value">1</span>
+      <button class="qty-btn" id="freezer-qty-plus" type="button" aria-label="Öka antal">+</button>
+    </div>
+    <label class="modal-label">Fryst</label>
+    <input class="modal-input" id="freezer-frozen-input" type="date" />
+    <label class="modal-label">Håller till</label>
+    <span class="modal-hint" id="freezer-expiry-hint"></span>
+    <input class="modal-input" id="freezer-expiry-input" type="date" />
+    <button class="modal-save-btn" id="freezer-save-btn" type="button">Lägg i frysen</button>
+    <button class="freezer-remove-btn" id="freezer-remove-btn" type="button">Ta ut ur frysen</button>
   </div>
 </div>
 
@@ -2923,7 +3021,7 @@ function loadZxing() {
 // On every deploy, bump APP_VERSION here AND the "version" field in
 // version.json. When the two don't match, show the banner so users
 // can reload into the new code. Skip-fails silently when offline.
-const APP_VERSION = '2.18.0';
+const APP_VERSION = '2.19.0';
 
 // Show the running version as a small footer in the account menu.
 document.getElementById('account-version').textContent = `Version ${APP_VERSION}`;
@@ -3059,6 +3157,8 @@ async function resyncEverything() {
     subscribeToRecipes();
     await loadCookedLog();
     subscribeToCookedLog();
+    await loadFreezer();
+    subscribeToFreezer();
     startBackgroundRefresh();
     realtimeHealthy = true;
   } catch (e) {
@@ -3254,6 +3354,473 @@ async function logCookedBox(recipe) {
     cookedLog.unshift(mapCookedLog(data));
     renderHomeCookedLog();
   }
+}
+
+// ── FRYSEN ──
+// What is in the freezer and when it goes bad. Same safety net as Matlådor:
+// if freezer_items doesn't exist yet (supabase-freezer.sql not run),
+// freezerAvailable flips off and the whole section stays hidden.
+let freezerItems = [];
+let freezerChannel = null;
+let freezerAvailable = true;
+
+// type → icon, label, and how many months it keeps in the freezer. This is
+// only a suggestion: the "Håller till" date can always be changed by hand.
+const FREEZER_TYPES = [
+  { key: 'mince', emoji: '🥩', label: 'Köttfärs & fågel',   months: 3 },
+  { key: 'meat',  emoji: '🐟', label: 'Kött & fisk',        months: 6 },
+  { key: 'bread', emoji: '🍞', label: 'Bröd & bullar',      months: 3 },
+  { key: 'meal',  emoji: '🍲', label: 'Färdigrätt & soppa', months: 3 },
+  { key: 'veg',   emoji: '🥦', label: 'Grönsaker & bär',    months: 10 },
+  { key: 'other', emoji: '🧊', label: 'Annat',              months: 3 }
+];
+// Orange ("snart dålig") starts this many days before the date.
+const FREEZER_SOON_DAYS = 14;
+
+function freezerTypeOf(key) {
+  return FREEZER_TYPES.find(t => t.key === key) || FREEZER_TYPES[FREEZER_TYPES.length - 1];
+}
+
+// Item names are typed by the user and end up in innerHTML, so special
+// characters (< > & ") are turned into harmless text first.
+function freezerEsc(text) {
+  return String(text).replace(/[&<>"']/g, c => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+  ));
+}
+
+// ── Dates ──
+// Freezer dates are plain 'YYYY-MM-DD' strings with no time of day, so there
+// is no timezone to trip over. These helpers build local dates by hand
+// instead of using toISOString(), which would convert to UTC and can hand
+// back yesterday late in the evening.
+function dateToStr(d) {
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+function strToDate(s) {
+  const [y, m, d] = s.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+// 31 Jan + 1 month would overflow into March, so the day is capped at the
+// last day of the target month (31 Jan + 1 month = 28 Feb).
+function addMonthsToStr(s, months) {
+  const [y, m, d] = s.split('-').map(Number);
+  const lastDay = new Date(y, m + months, 0).getDate();
+  return dateToStr(new Date(y, m - 1 + months, Math.min(d, lastDay)));
+}
+// Whole calendar days from today to the date. Negative = already past.
+function freezerDaysLeft(expiresStr) {
+  return Math.round((strToDate(expiresStr) - strToDate(dateToStr(new Date()))) / 86400000);
+}
+function freezerStatus(days) {
+  if (days < 0) return 'expired';
+  if (days <= FREEZER_SOON_DAYS) return 'soon';
+  return 'ok';
+}
+function freezerBadgeText(days) {
+  if (days < 0) { const n = -days; return `🔴 ${n} ${n === 1 ? 'dag' : 'dagar'} över`; }
+  if (days === 0) return '🟠 Går ut idag';
+  if (days <= FREEZER_SOON_DAYS) return `🟠 Om ${days} ${days === 1 ? 'dag' : 'dagar'}`;
+  if (days < 60) return `🟢 Om ${days} dagar`;
+  return `🟢 Om ${Math.round(days / 30)} mån`;
+}
+function freezerMetaText(item) {
+  const frozen = strToDate(item.frozen_at);
+  const opts = { day: 'numeric', month: 'short' };
+  if (frozen.getFullYear() !== new Date().getFullYear()) opts.year = 'numeric';
+  const qty = item.qty > 1 ? `${item.qty} st · ` : '';
+  return `${qty}Fryst ${frozen.toLocaleDateString('sv-SE', opts)}`;
+}
+
+// ── Load + render ──
+function mapFreezer(row) {
+  return {
+    id: row.id,
+    household_id: row.household_id,
+    name: row.name,
+    kind: row.kind,
+    qty: row.qty || 1,
+    frozen_at: row.frozen_at,
+    expires_at: row.expires_at
+  };
+}
+
+async function loadFreezer() {
+  if (!freezerAvailable) return;
+  const { data, error } = await db
+    .from('freezer_items')
+    .select('*')
+    .eq('household_id', currentHousehold.id)
+    .order('expires_at', { ascending: true });
+
+  if (error) {
+    if (looksLikeMissingTable(error, 'freezer_items')) {
+      console.warn('freezer_items table not available yet — run supabase-freezer.sql to enable the freezer.');
+      freezerAvailable = false;
+      renderFreezer();
+    } else {
+      console.error('Error loading freezer:', error.message);
+    }
+    return;
+  }
+  freezerItems = (data || []).map(mapFreezer);
+  renderFreezer();
+}
+
+// The banner at the top of Hem. Counts rows (not quantities): "2 saker" means
+// two different things in the freezer.
+function renderFreezerBanner() {
+  const banner = document.getElementById('freezer-banner');
+  let soon = 0, expired = 0;
+  if (freezerAvailable) {
+    freezerItems.forEach(item => {
+      const status = freezerStatus(freezerDaysLeft(item.expires_at));
+      if (status === 'expired') expired++;
+      else if (status === 'soon') soon++;
+    });
+  }
+  const n = soon + expired;
+  if (n === 0) { banner.classList.remove('show', 'expired'); return; }
+
+  let text;
+  if (expired === 0) text = n === 1 ? '1 sak i frysen blir dålig snart' : `${n} saker i frysen blir dåliga snart`;
+  else if (soon === 0) text = expired === 1 ? '1 sak i frysen är för gammal' : `${expired} saker i frysen är för gamla`;
+  else text = `${n} saker i frysen behöver ätas upp`;
+
+  document.getElementById('freezer-banner-text').textContent = text;
+  banner.classList.add('show');
+  banner.classList.toggle('expired', expired > 0);
+}
+
+function renderFreezer() {
+  const section = document.getElementById('freezer-section');
+  const list = document.getElementById('freezer-list');
+  section.style.display = freezerAvailable ? 'block' : 'none';
+  list.innerHTML = '';
+  renderFreezerBanner();
+  if (!freezerAvailable) return;
+
+  // Soonest date first, so what needs eating is always at the top.
+  const sorted = [...freezerItems].sort((a, b) =>
+    a.expires_at < b.expires_at ? -1 : a.expires_at > b.expires_at ? 1 : 0);
+
+  sorted.forEach(item => {
+    const days = freezerDaysLeft(item.expires_at);
+    const status = freezerStatus(days);
+    const el = document.createElement('div');
+    el.className = 'recipe-card foodbox-card freezer-card' + (status === 'ok' ? '' : ' ' + status);
+    el.innerHTML = `
+      <div class="delete-reveal"><span class="delete-reveal-label">Ta ut</span></div>
+      <div class="recipe-emoji">${freezerTypeOf(item.kind).emoji}</div>
+      <div class="recipe-info">
+        <div class="recipe-name">${freezerEsc(item.name)}</div>
+        <div class="recipe-meta">${freezerMetaText(item)}</div>
+      </div>
+      <div class="foodbox-badge freezer-badge ${status}">${freezerBadgeText(days)}</div>
+    `;
+    attachSwipeRow(el, {
+      onTap: () => openFreezerModal(item),
+      onDelete: () => deleteFreezerItem(item)
+    });
+    list.appendChild(el);
+  });
+}
+
+document.getElementById('freezer-banner').addEventListener('click', () => {
+  document.getElementById('freezer-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+
+// ── Swipe row ──
+// Swipe left to remove, tap to open. Same gesture, threshold, and red reveal
+// as attachFoodboxSwipe, but it takes callbacks instead of being tied to
+// cookedLog, so other lists can reuse it. A tap that never turned into a
+// swipe calls onTap here rather than via a click listener, because a click
+// would also fire at the end of a swipe.
+function attachSwipeRow(el, { onTap, onDelete }) {
+  let startX = null, startY = null;
+  let currentDx = 0;
+  let isSwipe = false;
+
+  const SWIPE_CLAIM_PX = 10;
+  const DELETE_THRESHOLD = 80;
+
+  const resetReveal = () => {
+    const reveal = el.querySelector('.delete-reveal');
+    if (reveal) { reveal.style.width = '0'; reveal.classList.remove('active', 'past-threshold'); }
+  };
+
+  el.addEventListener('pointerdown', (e) => {
+    if (el.classList.contains('deleting')) return;
+    startX = e.clientX;
+    startY = e.clientY;
+    currentDx = 0;
+    isSwipe = false;
+    try { el.setPointerCapture(e.pointerId); } catch (_) {}
+  });
+
+  el.addEventListener('pointermove', (e) => {
+    if (startX === null) return;
+    const dx = e.clientX - startX;
+    const dy = e.clientY - startY;
+
+    if (!isSwipe && dx < -SWIPE_CLAIM_PX && Math.abs(dx) > Math.abs(dy)) {
+      isSwipe = true;
+      el.classList.add('swiping');
+    }
+    if (isSwipe) {
+      currentDx = Math.min(0, dx);
+      el.style.transform = `translateX(${currentDx}px)`;
+      const reveal = el.querySelector('.delete-reveal');
+      if (reveal) {
+        reveal.classList.add('active');
+        reveal.style.width = Math.abs(currentDx) + 'px';
+        reveal.classList.toggle('past-threshold', currentDx < -DELETE_THRESHOLD);
+      }
+    }
+  });
+
+  el.addEventListener('pointerup', (e) => {
+    if (startX === null) return;
+    if (!isSwipe) {
+      const moved = Math.abs(e.clientX - startX) + Math.abs(e.clientY - startY);
+      startX = startY = null;
+      if (moved < SWIPE_CLAIM_PX && !el.classList.contains('deleting')) onTap();
+      return;
+    }
+    el.classList.remove('swiping');
+
+    if (currentDx < -DELETE_THRESHOLD) {
+      el.classList.add('deleting');
+      el.style.transform = '';
+      onDelete();
+      setTimeout(() => el.remove(), 260);
+    } else {
+      el.style.transform = '';
+      resetReveal();
+    }
+    startX = startY = null;
+    currentDx = 0;
+    isSwipe = false;
+  });
+
+  el.addEventListener('pointercancel', () => {
+    el.classList.remove('swiping');
+    el.style.transform = '';
+    resetReveal();
+    startX = startY = null;
+    currentDx = 0;
+    isSwipe = false;
+  });
+}
+
+// ── Add / edit sheet ──
+// null = the sheet is in "add" mode, an id = it is editing that item.
+let editingFreezerId = null;
+let freezerType = 'other';
+let freezerQty = 1;
+// Once you type your own "Håller till" date, changing the type or the frozen
+// date no longer overwrites it.
+let freezerExpiryTouched = false;
+
+function renderFreezerTypePicker() {
+  const picker = document.getElementById('freezer-type-picker');
+  picker.innerHTML = '';
+  FREEZER_TYPES.forEach(t => {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'category-chip' + (t.key === freezerType ? ' selected' : '');
+    chip.textContent = `${t.emoji} ${t.label}`;
+    chip.addEventListener('click', () => {
+      freezerType = t.key;
+      renderFreezerTypePicker();
+      if (!freezerExpiryTouched) applyFreezerSuggestion();
+    });
+    picker.appendChild(chip);
+  });
+}
+
+function renderFreezerQty() {
+  document.getElementById('freezer-qty-value').textContent = freezerQty;
+  document.getElementById('freezer-qty-minus').disabled = freezerQty <= 1;
+  document.getElementById('freezer-qty-plus').disabled = freezerQty >= 99;
+}
+
+function updateFreezerExpiryHint() {
+  const months = freezerTypeOf(freezerType).months;
+  document.getElementById('freezer-expiry-hint').textContent = freezerExpiryTouched
+    ? 'Ditt datum. Ändra om du vill.'
+    : `Förslag: ${months} mån från fryst-datumet. Ändra om du vill.`;
+}
+
+// Fills "Håller till" with fryst-datum + the type's suggested months.
+function applyFreezerSuggestion() {
+  const frozen = document.getElementById('freezer-frozen-input').value || dateToStr(new Date());
+  document.getElementById('freezer-expiry-input').value =
+    addMonthsToStr(frozen, freezerTypeOf(freezerType).months);
+  updateFreezerExpiryHint();
+}
+
+function openFreezerModal(item = null) {
+  editingFreezerId = item ? item.id : null;
+  const nameInput = document.getElementById('freezer-name-input');
+  nameInput.value = item ? item.name : '';
+  freezerType = item ? freezerTypeOf(item.kind).key : 'other';
+  freezerQty = item ? item.qty : 1;
+  document.getElementById('freezer-frozen-input').value = item ? item.frozen_at : dateToStr(new Date());
+  freezerExpiryTouched = !!item;
+  if (item) {
+    document.getElementById('freezer-expiry-input').value = item.expires_at;
+    updateFreezerExpiryHint();
+  } else {
+    applyFreezerSuggestion();
+  }
+  renderFreezerTypePicker();
+  renderFreezerQty();
+  document.getElementById('freezer-modal-title').textContent = item ? 'Ändra i frysen' : 'Lägg i frysen';
+  document.getElementById('freezer-save-btn').textContent = item ? 'Spara' : 'Lägg i frysen';
+  document.getElementById('freezer-remove-btn').style.display = item ? 'block' : 'none';
+  pushModalHistory();
+  document.getElementById('freezer-modal').classList.add('open');
+  // Only autofocus when adding — on an edit the keyboard would cover the
+  // date fields, which are the reason you opened the sheet.
+  if (!item) setTimeout(() => nameInput.focus(), 350);
+}
+
+function closeFreezerModal() {
+  document.getElementById('freezer-modal').classList.remove('open');
+  editingFreezerId = null;
+  popModalHistory();
+}
+
+async function saveFreezerItem() {
+  const nameInput = document.getElementById('freezer-name-input');
+  const name = nameInput.value.trim();
+  if (!name) { nameInput.focus(); return; }
+
+  if (!freezerAvailable) { showToast('Frysen är inte aktiverad än 😕'); return; }
+
+  const frozenAt = document.getElementById('freezer-frozen-input').value || dateToStr(new Date());
+  const expiresAt = document.getElementById('freezer-expiry-input').value
+    || addMonthsToStr(frozenAt, freezerTypeOf(freezerType).months);
+  const fields = { name, kind: freezerType, qty: freezerQty, frozen_at: frozenAt, expires_at: expiresAt };
+  const id = editingFreezerId;
+  closeFreezerModal();
+
+  // ── Edit an existing item ──
+  if (id) {
+    // .select() so a row count comes back: if the UPDATE policy is missing,
+    // RLS filters the row out and the update "succeeds" while changing
+    // nothing. Without this the app would cheerfully say it was saved.
+    const { data, error } = await db.from('freezer_items').update(fields).eq('id', id).select();
+    if (error || !data || data.length === 0) {
+      console.warn('Could not update freezer item:', error ? error.message : 'no rows updated (missing UPDATE policy?)');
+      showToast('Kunde inte spara 😕');
+      return;
+    }
+    const i = freezerItems.findIndex(x => x.id === id);
+    if (i !== -1) freezerItems[i] = mapFreezer(data[0]);
+    renderFreezer();
+    showToast('Uppdaterad ✏️');
+    return;
+  }
+
+  // ── Add a new one ──
+  const { data, error } = await db.from('freezer_items').insert({
+    household_id: currentHousehold.id,
+    created_by: currentUser?.id || null,
+    ...fields
+  }).select().single();
+
+  if (error) {
+    console.warn('Could not add freezer item:', error.message);
+    showToast('Kunde inte lägga till 😕');
+    return;
+  }
+  if (!freezerItems.find(x => x.id === data.id)) freezerItems.push(mapFreezer(data));
+  renderFreezer();
+  showToast(`${name} ligger i frysen ❄️`);
+}
+
+// Optimistic: the item leaves the list straight away, and if the database
+// refuses we reload the real list. Used by both the swipe and the
+// "Ta ut ur frysen" button. It only updates the banner — the swipe path
+// removes its own row after the slide-out animation.
+async function deleteFreezerItem(item) {
+  freezerItems = freezerItems.filter(i => i.id !== item.id);
+  renderFreezerBanner();
+  const { error } = await db.from('freezer_items').delete().eq('id', item.id);
+  if (error) {
+    console.error('Could not remove freezer item:', error.message);
+    showToast('Kunde inte ta ut 😕');
+    loadFreezer();
+  }
+}
+
+document.getElementById('freezer-add-row').addEventListener('click', () => openFreezerModal());
+document.getElementById('freezer-save-btn').addEventListener('click', saveFreezerItem);
+document.getElementById('freezer-name-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') saveFreezerItem();
+});
+document.getElementById('freezer-remove-btn').addEventListener('click', () => {
+  const item = freezerItems.find(i => i.id === editingFreezerId);
+  closeFreezerModal();
+  if (!item) return;
+  deleteFreezerItem(item);
+  renderFreezer();
+  showToast('Uttagen ur frysen 👍');
+});
+document.getElementById('freezer-modal').addEventListener('click', e => {
+  if (e.target.id === 'freezer-modal') closeFreezerModal();
+});
+document.getElementById('freezer-qty-minus').addEventListener('click', () => {
+  if (freezerQty > 1) { freezerQty--; renderFreezerQty(); }
+});
+document.getElementById('freezer-qty-plus').addEventListener('click', () => {
+  if (freezerQty < 99) { freezerQty++; renderFreezerQty(); }
+});
+document.getElementById('freezer-frozen-input').addEventListener('change', () => {
+  if (!freezerExpiryTouched) applyFreezerSuggestion();
+});
+document.getElementById('freezer-expiry-input').addEventListener('input', () => {
+  freezerExpiryTouched = true;
+  updateFreezerExpiryHint();
+});
+
+function subscribeToFreezer() {
+  if (!freezerAvailable) return;
+  if (freezerChannel) freezerChannel.unsubscribe();
+  // No column filter here on purpose: Supabase can't filter DELETE events by
+  // household_id, so a filtered channel would never hear about removals.
+  // INSERT/UPDATE still only arrive for rows RLS lets this user see, and the
+  // household check below is a second guard.
+  const channel = db.channel('freezer-' + currentHousehold.id)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'freezer_items' }, (payload) => {
+      if (payload.eventType === 'DELETE') {
+        const had = freezerItems.some(i => i.id === payload.old.id);
+        freezerItems = freezerItems.filter(i => i.id !== payload.old.id);
+        // Skipped when we already removed it ourselves (swipe), so the
+        // slide-out animation isn't cut short.
+        if (had) renderFreezer();
+        return;
+      }
+      if (payload.new.household_id !== currentHousehold.id) return;
+      const i = freezerItems.findIndex(x => x.id === payload.new.id);
+      if (i === -1) freezerItems.push(mapFreezer(payload.new));
+      else freezerItems[i] = mapFreezer(payload.new);
+      renderFreezer();
+    });
+
+  freezerChannel = channel;
+
+  channel.subscribe((status) => {
+    if (freezerChannel !== channel) return;
+    if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+      realtimeHealthy = false;
+      console.warn('Freezer realtime lost:', status, '— resyncing shortly');
+      scheduleResync();
+    }
+  });
 }
 
 // ── ADMIN ──
@@ -5060,6 +5627,7 @@ function renderHome() {
   count.textContent = planned.length + (planned.length !== 1 ? ' recept planerade' : ' recept planerat');
   renderHomeGrocery();
   renderHomeCookedLog();
+  renderFreezer();
   list.innerHTML = '';
   empty.style.display = planned.length === 0 ? 'block' : 'none';
   planned.forEach(recipe => {
@@ -6296,6 +6864,8 @@ async function checkHousehold() {
       subscribeToRecipes();
       await loadCookedLog();
       subscribeToCookedLog();
+      await loadFreezer();
+      subscribeToFreezer();
       checkAdminStatus();
       startBackgroundRefresh();
       // After recipes exist, so the remembered one can actually be found.
@@ -6510,6 +7080,7 @@ document.getElementById('account-signout').addEventListener('click', async () =>
   if (groceryChannel) { groceryChannel.unsubscribe(); groceryChannel = null; }
   if (recipesChannel) { recipesChannel.unsubscribe(); recipesChannel = null; }
   if (cookedLogChannel) { cookedLogChannel.unsubscribe(); cookedLogChannel = null; }
+  if (freezerChannel) { freezerChannel.unsubscribe(); freezerChannel = null; }
   isAppAdmin = false;
   document.getElementById('admin-section').style.display = 'none';
   currentUser = null;
@@ -6518,6 +7089,7 @@ document.getElementById('account-signout').addEventListener('click', async () =>
   groceryItems = [];
   recipes = [];
   cookedLog = [];
+  freezerItems = [];
   document.getElementById('account-panel').classList.remove('open');
   showAuthScreen();
 });
@@ -6580,6 +7152,7 @@ window.addEventListener('popstate', () => {
     { id: 'detail-menu-overlay', close: closeDetailMenu },
     { id: 'ingredient-modal',    close: closeIngredientPicker },
     { id: 'foodbox-modal',       close: closeFoodboxModal },
+    { id: 'freezer-modal',       close: closeFreezerModal },
     { id: 'confirm-product-modal', close: closeConfirmModal },
     { id: 'add-modal',           close: closeRecipePage },
     { id: 'detail-modal',        close: closeRecipeDetail },
