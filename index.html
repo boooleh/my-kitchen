@@ -2074,6 +2074,60 @@
   }
   .toast.show { transform: translateX(-50%) translateY(0); }
 
+  /* ── UNDO TOAST ── same pill as .toast, but it has a tappable button. */
+  .undo-toast {
+    position: fixed;
+    bottom: calc(78px + env(safe-area-inset-bottom, 0px));
+    left: 50%;
+    transform: translateX(-50%) translateY(220px);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    max-width: calc(100vw - 32px);
+    background: var(--black);
+    color: #fff;
+    padding: 6px 8px 6px 20px;
+    border-radius: 100px;
+    font-size: 0.83rem;
+    font-weight: 600;
+    transition: transform 0.4s var(--ease-spring);
+    z-index: 999;
+    pointer-events: none;
+  }
+  .undo-toast.show { transform: translateX(-50%) translateY(0); pointer-events: auto; }
+  .undo-toast-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .undo-toast-btn {
+    flex-shrink: 0;
+    background: transparent;
+    border: none;
+    padding: 10px 14px;
+    border-radius: 100px;
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-size: 0.83rem;
+    font-weight: 700;
+    color: var(--orange);
+    cursor: pointer;
+  }
+  .undo-toast-btn:hover { background: rgba(255,255,255,0.1); }
+
+  /* A recipe card that is swiped away (Planerat on Hem) slides out like the
+     other rows do. */
+  .recipe-card.deleting {
+    transform: translateX(-100%) !important;
+    opacity: 0;
+    transition: transform 0.25s ease, opacity 0.25s ease;
+  }
+
+  /* Bigger touch target for the sheet handle, and no page scroll while it is
+     being dragged (see attachSheetDrag). */
+  .modal-overlay .modal-handle { position: relative; touch-action: none; cursor: grab; }
+  .modal-overlay .modal-handle::after {
+    content: '';
+    position: absolute;
+    top: -20px; bottom: -14px; left: -60px; right: -60px;
+  }
+  .modal-overlay .modal-title { touch-action: none; }
+
   /* ── AUTH SCREEN ── */
   .auth-screen {
     position: fixed; inset: 0;
@@ -2395,7 +2449,7 @@
     }
     .detail-menu-handle { display: none; }
 
-    .toast { bottom: 32px; }
+    .toast, .undo-toast { bottom: 32px; }
     .update-banner { bottom: 32px; }
   }
 </style>
@@ -2923,6 +2977,10 @@
 
 <!-- TOAST -->
 <div class="toast" id="toast"></div>
+<div class="undo-toast" id="undo-toast" role="status">
+  <span class="undo-toast-text" id="undo-toast-text"></span>
+  <button class="undo-toast-btn" id="undo-toast-btn" type="button">Ångra</button>
+</div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
@@ -3024,7 +3082,7 @@ function loadZxing() {
 // On every deploy, bump APP_VERSION here AND the "version" field in
 // version.json. When the two don't match, show the banner so users
 // can reload into the new code. Skip-fails silently when offline.
-const APP_VERSION = '2.19.1';
+const APP_VERSION = '2.20.0';
 
 // Show the running version as a small footer in the account menu.
 document.getElementById('account-version').textContent = `Version ${APP_VERSION}`;
@@ -3235,9 +3293,13 @@ function subscribeToGrocery() {
     .on('postgres_changes', {
       event: '*',
       schema: 'public',
-      table: 'grocery_items',
-      filter: `grocery_list_id=eq.${currentGroceryListId}`
+      table: 'grocery_items'
     }, (payload) => {
+      // No column filter on purpose: a DELETE event only carries the row's id,
+      // so a list filter would silently drop removals made on the other phone.
+      // INSERT/UPDATE only arrive for rows RLS lets this user see; this check
+      // keeps them to the current list.
+      if (payload.eventType !== 'DELETE' && payload.new.grocery_list_id !== currentGroceryListId) return;
       if (payload.eventType === 'INSERT') {
         if (!groceryItems.find(i => i.id === payload.new.id)) {
           groceryItems.push(payload.new);
@@ -3254,8 +3316,10 @@ function subscribeToGrocery() {
           if (changed) updateGroceryItemInDOM(payload.new);
         }
       } else if (payload.eventType === 'DELETE') {
+        const had = groceryItems.some(i => i.id === payload.old.id);
         groceryItems = groceryItems.filter(i => i.id !== payload.old.id);
-        renderGrocery();
+        // Skipped for our own swipe-delete, so the slide-out isn't cut short.
+        if (had) renderGrocery();
       }
     });
 
@@ -3357,6 +3421,205 @@ async function logCookedBox(recipe) {
     cookedLog.unshift(mapCookedLog(data));
     renderHomeCookedLog();
   }
+}
+
+// ── SWIPE ENGINE ──
+// One gesture engine for every swipeable row, so they all feel the same:
+//   • swipe LEFT past 80px  → onLeft  (remove)   — red .delete-reveal behind the row
+//   • swipe RIGHT past 80px → onRight (move on)  — orange .plan-reveal behind the row
+//   • tap                   → onTap
+//   • hold for 500ms        → onLongPress
+// The rule of thumb across the app: right = move something forward (plan it,
+// mark it cooked, freeze it), left = remove it.
+// A direction only works if you pass its callback, so a row with just onLeft
+// ignores right swipes. The action commits on release; stop short of 80px and
+// the row snaps back. Gestures that start on a <button> are ignored so buttons
+// inside a row keep working. The tap is decided in pointerup rather than in a
+// click listener, because a click also fires at the end of a swipe.
+// After a left-swipe the row slides out and is removed from the DOM; onRemoved
+// runs once it is gone. Returns { consumeLongPress } for rows that also listen
+// to click (the grocery list), so they can ignore the click that follows a hold.
+const SWIPE_CLAIM_PX = 10;    // start treating a drag as a swipe after this
+const SWIPE_COMMIT_PX = 80;   // swipe past this to commit on release
+const LONG_PRESS_MS = 500;
+
+function attachSwipe(el, { onTap, onLeft, onRight, onLongPress, onRemoved } = {}) {
+  let startX = null, startY = null;
+  let dx = 0, dir = 0;
+  let swiping = false;
+  let pressTimer = null, pressFired = false;
+
+  function clearPress() {
+    if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
+  }
+  function resetVisuals() {
+    el.classList.remove('swiping');
+    el.style.transform = '';
+    el.querySelectorAll('.delete-reveal, .plan-reveal').forEach(r => {
+      r.style.width = '0';
+      r.classList.remove('active', 'past-threshold');
+    });
+  }
+  function reset() {
+    clearPress();
+    resetVisuals();
+    startX = startY = null;
+    dx = 0; dir = 0;
+    swiping = false;
+  }
+
+  el.addEventListener('pointerdown', (e) => {
+    if (el.classList.contains('deleting')) return;
+    if (e.target.closest && e.target.closest('button')) return;
+    startX = e.clientX;
+    startY = e.clientY;
+    dx = 0; dir = 0;
+    swiping = false;
+    pressFired = false;
+    if (onLongPress) {
+      pressTimer = setTimeout(() => {
+        pressTimer = null;
+        if (!swiping) { pressFired = true; onLongPress(el); }
+      }, LONG_PRESS_MS);
+    }
+    try { el.setPointerCapture(e.pointerId); } catch (_) {}
+  });
+
+  el.addEventListener('pointermove', (e) => {
+    if (startX === null) return;
+    const mx = e.clientX - startX;
+    const my = e.clientY - startY;
+
+    // Any real movement means this isn't a long-press.
+    if (pressTimer && (Math.abs(mx) > 8 || Math.abs(my) > 8)) clearPress();
+
+    if (!swiping && Math.abs(mx) > SWIPE_CLAIM_PX && Math.abs(mx) > Math.abs(my)) {
+      const d = mx < 0 ? -1 : 1;
+      if ((d < 0 && onLeft) || (d > 0 && onRight)) {
+        swiping = true;
+        dir = d;
+        el.classList.add('swiping');
+        clearPress();
+      }
+    }
+    if (swiping) {
+      dx = dir < 0 ? Math.min(0, mx) : Math.max(0, mx);   // one direction only, no rubber-band
+      el.style.transform = `translateX(${dx}px)`;
+      const reveal = el.querySelector(dir < 0 ? '.delete-reveal' : '.plan-reveal');
+      if (reveal) {
+        reveal.classList.add('active');
+        reveal.style.width = Math.abs(dx) + 'px';
+        reveal.classList.toggle('past-threshold', Math.abs(dx) > SWIPE_COMMIT_PX);
+      }
+    }
+  });
+
+  el.addEventListener('pointerup', (e) => {
+    if (startX === null) return;
+    clearPress();
+    const wasSwipe = swiping;
+    const committed = swiping && Math.abs(dx) > SWIPE_COMMIT_PX;
+    const d = dir;
+    const moved = Math.abs(e.clientX - startX) + Math.abs(e.clientY - startY);
+
+    if (committed && d < 0) {
+      // Slide out; the callback does the real work (DB, local state) in parallel.
+      el.classList.remove('swiping');
+      el.classList.add('deleting');
+      el.style.transform = '';
+      startX = startY = null; dx = 0; dir = 0; swiping = false;
+      onLeft(el);
+      setTimeout(() => { el.remove(); if (onRemoved) onRemoved(); }, 260);
+      return;
+    }
+    reset();
+    if (committed && d > 0) { onRight(el); return; }
+    if (!wasSwipe && moved < SWIPE_CLAIM_PX && !pressFired && onTap) onTap(el);
+  });
+
+  el.addEventListener('pointercancel', reset);
+
+  return {
+    consumeLongPress() { const f = pressFired; pressFired = false; return f; }
+  };
+}
+
+// ── UNDO TOAST ──
+// A black pill with an "Ångra" button, shown for 5 seconds after something is
+// removed. The removal has already happened (and synced); undoing puts the
+// same row back. A newer removal replaces the older toast, which then becomes
+// final. Message goes in via textContent, so names can't inject HTML.
+let undoTimer = null;
+let undoAction = null;
+function hideUndoToast() {
+  clearTimeout(undoTimer);
+  undoTimer = null;
+  undoAction = null;
+  document.getElementById('undo-toast').classList.remove('show');
+}
+function showUndoToast(message, onUndo) {
+  hideUndoToast();
+  undoAction = onUndo;
+  document.getElementById('undo-toast-text').textContent = message;
+  document.getElementById('undo-toast').classList.add('show');
+  undoTimer = setTimeout(hideUndoToast, 5000);
+}
+document.getElementById('undo-toast-btn').addEventListener('click', async () => {
+  const action = undoAction;
+  hideUndoToast();
+  if (!action) return;
+  try { await action(); }
+  catch (e) { console.warn('Undo failed:', e && e.message ? e.message : e); showToast('Kunde inte ångra 😕'); }
+});
+
+// ── SWIPE DOWN TO CLOSE (bottom sheets) ──
+// The little handle at the top of a sheet looks draggable, so now it is.
+// Dragging the handle or the title down past ~100px (or flicking) closes the
+// sheet through the sheet's normal close function, so the back-gesture history
+// is cleaned up exactly as for any other way of closing.
+function attachSheetDrag(overlayId, close) {
+  const overlay = document.getElementById(overlayId);
+  if (!overlay) return;
+  const sheet = overlay.querySelector('.modal');
+  let startY = null, dy = 0, startT = 0, activeZone = null;
+
+  function resetSheet() {
+    sheet.style.transition = '';
+    sheet.style.transform = '';
+    overlay.style.background = '';
+  }
+  function end() {
+    if (startY === null) return;
+    const velocity = dy / Math.max(1, Date.now() - startT);   // px per ms
+    const far = dy > 100 || (dy > 40 && velocity > 0.5);
+    startY = null;
+    activeZone = null;
+    sheet.style.transition = 'transform 0.18s ease';
+    if (far) {
+      sheet.style.transform = 'translateY(100%)';
+      setTimeout(() => { close(); resetSheet(); }, 180);
+    } else {
+      sheet.style.transform = '';
+      overlay.style.background = '';
+      setTimeout(() => { sheet.style.transition = ''; }, 200);
+    }
+  }
+
+  overlay.querySelectorAll('.modal-handle, .modal-title').forEach(zone => {
+    zone.addEventListener('pointerdown', (e) => {
+      startY = e.clientY; dy = 0; startT = Date.now(); activeZone = zone;
+      sheet.style.transition = 'none';
+      try { zone.setPointerCapture(e.pointerId); } catch (_) {}
+    });
+    zone.addEventListener('pointermove', (e) => {
+      if (startY === null || activeZone !== zone) return;
+      dy = Math.max(0, e.clientY - startY);   // down only
+      sheet.style.transform = `translateY(${dy}px)`;
+      overlay.style.background = `rgba(0,0,0,${0.4 * Math.max(0, 1 - dy / 400)})`;
+    });
+    zone.addEventListener('pointerup', end);
+    zone.addEventListener('pointercancel', end);
+  });
 }
 
 // ── FRYSEN ──
@@ -3523,9 +3786,9 @@ function renderFreezer() {
       </div>
       <div class="foodbox-badge freezer-badge ${status}">${freezerBadgeText(days)}</div>
     `;
-    attachSwipeRow(el, {
+    attachSwipe(el, {
       onTap: () => openFreezerModal(item),
-      onDelete: () => deleteFreezerItem(item)
+      onLeft: () => deleteFreezerItem(item)
     });
     list.appendChild(el);
   });
@@ -3535,92 +3798,11 @@ document.getElementById('freezer-banner').addEventListener('click', () => {
   document.getElementById('freezer-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
 });
 
-// ── Swipe row ──
-// Swipe left to remove, tap to open. Same gesture, threshold, and red reveal
-// as attachFoodboxSwipe, but it takes callbacks instead of being tied to
-// cookedLog, so other lists can reuse it. A tap that never turned into a
-// swipe calls onTap here rather than via a click listener, because a click
-// would also fire at the end of a swipe.
-function attachSwipeRow(el, { onTap, onDelete }) {
-  let startX = null, startY = null;
-  let currentDx = 0;
-  let isSwipe = false;
-
-  const SWIPE_CLAIM_PX = 10;
-  const DELETE_THRESHOLD = 80;
-
-  const resetReveal = () => {
-    const reveal = el.querySelector('.delete-reveal');
-    if (reveal) { reveal.style.width = '0'; reveal.classList.remove('active', 'past-threshold'); }
-  };
-
-  el.addEventListener('pointerdown', (e) => {
-    if (el.classList.contains('deleting')) return;
-    startX = e.clientX;
-    startY = e.clientY;
-    currentDx = 0;
-    isSwipe = false;
-    try { el.setPointerCapture(e.pointerId); } catch (_) {}
-  });
-
-  el.addEventListener('pointermove', (e) => {
-    if (startX === null) return;
-    const dx = e.clientX - startX;
-    const dy = e.clientY - startY;
-
-    if (!isSwipe && dx < -SWIPE_CLAIM_PX && Math.abs(dx) > Math.abs(dy)) {
-      isSwipe = true;
-      el.classList.add('swiping');
-    }
-    if (isSwipe) {
-      currentDx = Math.min(0, dx);
-      el.style.transform = `translateX(${currentDx}px)`;
-      const reveal = el.querySelector('.delete-reveal');
-      if (reveal) {
-        reveal.classList.add('active');
-        reveal.style.width = Math.abs(currentDx) + 'px';
-        reveal.classList.toggle('past-threshold', currentDx < -DELETE_THRESHOLD);
-      }
-    }
-  });
-
-  el.addEventListener('pointerup', (e) => {
-    if (startX === null) return;
-    if (!isSwipe) {
-      const moved = Math.abs(e.clientX - startX) + Math.abs(e.clientY - startY);
-      startX = startY = null;
-      if (moved < SWIPE_CLAIM_PX && !el.classList.contains('deleting')) onTap();
-      return;
-    }
-    el.classList.remove('swiping');
-
-    if (currentDx < -DELETE_THRESHOLD) {
-      el.classList.add('deleting');
-      el.style.transform = '';
-      onDelete();
-      setTimeout(() => el.remove(), 260);
-    } else {
-      el.style.transform = '';
-      resetReveal();
-    }
-    startX = startY = null;
-    currentDx = 0;
-    isSwipe = false;
-  });
-
-  el.addEventListener('pointercancel', () => {
-    el.classList.remove('swiping');
-    el.style.transform = '';
-    resetReveal();
-    startX = startY = null;
-    currentDx = 0;
-    isSwipe = false;
-  });
-}
-
 // ── Add / edit sheet ──
 // null = the sheet is in "add" mode, an id = it is editing that item.
 let editingFreezerId = null;
+// The matlåda being moved into the freezer (swipe right on a food box), if any.
+let freezerFromBox = null;
 let freezerType = 'other';
 let freezerQty = 1;
 // Once you type your own "Håller till" date, changing the type or the frozen
@@ -3667,11 +3849,12 @@ function applyFreezerSuggestion() {
   updateFreezerExpiryHint();
 }
 
-function openFreezerModal(item = null) {
+function openFreezerModal(item = null, fromBox = null) {
   editingFreezerId = item ? item.id : null;
+  freezerFromBox = fromBox;
   const nameInput = document.getElementById('freezer-name-input');
-  nameInput.value = item ? item.name : '';
-  freezerType = item ? freezerTypeOf(item.kind).key : 'other';
+  nameInput.value = item ? item.name : (fromBox ? fromBox.recipe_name : '');
+  freezerType = item ? freezerTypeOf(item.kind).key : (fromBox ? 'meal' : 'other');
   freezerQty = item ? item.qty : 1;
   document.getElementById('freezer-frozen-input').value = item ? item.frozen_at : dateToStr(new Date());
   freezerExpiryTouched = !!item;
@@ -3683,20 +3866,28 @@ function openFreezerModal(item = null) {
   }
   renderFreezerTypePicker();
   renderFreezerQty();
-  document.getElementById('freezer-modal-title').textContent = item ? 'Ändra i frysen' : 'Lägg i frysen';
+  document.getElementById('freezer-modal-title').textContent = item ? 'Ändra i frysen' : (fromBox ? 'Frys in matlåda' : 'Lägg i frysen');
   document.getElementById('freezer-save-btn').textContent = item ? 'Spara' : 'Lägg i frysen';
   document.getElementById('freezer-remove-btn').style.display = item ? 'block' : 'none';
   pushModalHistory();
   document.getElementById('freezer-modal').classList.add('open');
   // Only autofocus when adding — on an edit the keyboard would cover the
   // date fields, which are the reason you opened the sheet.
-  if (!item) setTimeout(() => nameInput.focus(), 350);
+  if (!item && !fromBox) setTimeout(() => nameInput.focus(), 350);
 }
 
 function closeFreezerModal() {
   document.getElementById('freezer-modal').classList.remove('open');
   editingFreezerId = null;
+  freezerFromBox = null;
   popModalHistory();
+}
+
+// Swipe right on a matlåda: open the freezer sheet with its name filled in.
+// Saving moves it — the box is removed once it is safely in the freezer.
+function startFreezeFromBox(entry) {
+  if (!freezerAvailable) { showToast('Frysen är inte aktiverad än 😕'); return; }
+  openFreezerModal(null, entry);
 }
 
 async function saveFreezerItem() {
@@ -3721,6 +3912,7 @@ async function saveFreezerItem() {
 
   const fields = { name, kind: freezerType, qty: freezerQty, frozen_at: frozenAt, expires_at: expiresAt };
   const id = editingFreezerId;
+  const fromBox = freezerFromBox;   // read before closing, which clears it
   closeFreezerModal();
 
   // ── Edit an existing item ──
@@ -3755,22 +3947,63 @@ async function saveFreezerItem() {
   }
   if (!freezerItems.find(x => x.id === data.id)) freezerItems.push(mapFreezer(data));
   renderFreezer();
+
+  // Moved here from Matlådor: now that it is safely in the freezer, the box
+  // leaves the fridge list. If that delete fails the item is still in the
+  // freezer, so we say so instead of pretending nothing happened.
+  if (fromBox) {
+    const { error: delError } = await db.from('cooked_log').delete().eq('id', fromBox.id);
+    if (delError) {
+      console.warn('Could not remove food box after freezing:', delError.message);
+      showToast('Ligger i frysen, men matlådan gick inte att ta bort 😕');
+      return;
+    }
+    cookedLog = cookedLog.filter(e => e.id !== fromBox.id);
+    renderHomeCookedLog();
+    showUndoToast(`${name} flyttad till frysen ❄️`, async () => {
+      const { error: undoError } = await db.from('freezer_items').delete().eq('id', data.id);
+      if (undoError) throw undoError;
+      freezerItems = freezerItems.filter(i => i.id !== data.id);
+      renderFreezer();
+      await restoreFoodbox(fromBox);
+    });
+    return;
+  }
   showToast(`${name} ligger i frysen ❄️`);
 }
 
-// Optimistic: the item leaves the list straight away, and if the database
-// refuses we reload the real list. Used by both the swipe and the
-// "Ta ut ur frysen" button. It only updates the banner — the swipe path
-// removes its own row after the slide-out animation.
+// Opt// Optimistic: the item leaves the list straight away and an "Ångra" toast can
+// put it back; if the database refuses we reload the real list. Used by both
+// the swipe and the "Ta ut ur frysen" button. It only updates the banner — the
+// swipe path removes its own row after the slide-out animation.
 async function deleteFreezerItem(item) {
   freezerItems = freezerItems.filter(i => i.id !== item.id);
   renderFreezerBanner();
+  showUndoToast(`${item.name} uttagen`, () => restoreFreezerItem(item));
   const { error } = await db.from('freezer_items').delete().eq('id', item.id);
   if (error) {
     console.error('Could not remove freezer item:', error.message);
+    hideUndoToast();
     showToast('Kunde inte ta ut 😕');
     loadFreezer();
   }
+}
+
+// Undo for a removal: the same row, with the same id, goes back in.
+async function restoreFreezerItem(item) {
+  const { data, error } = await db.from('freezer_items').insert({
+    id: item.id,
+    household_id: currentHousehold.id,
+    name: item.name,
+    kind: item.kind,
+    qty: item.qty,
+    frozen_at: item.frozen_at,
+    expires_at: item.expires_at,
+    created_by: currentUser?.id || null
+  }).select().single();
+  if (error) throw error;
+  if (!freezerItems.find(i => i.id === data.id)) freezerItems.push(mapFreezer(data));
+  renderFreezer();
 }
 
 document.getElementById('freezer-add-row').addEventListener('click', () => openFreezerModal());
@@ -3784,7 +4017,6 @@ document.getElementById('freezer-remove-btn').addEventListener('click', () => {
   if (!item) return;
   deleteFreezerItem(item);
   renderFreezer();
-  showToast('Uttagen ur frysen 👍');
 });
 document.getElementById('freezer-modal').addEventListener('click', e => {
   if (e.target.id === 'freezer-modal') closeFreezerModal();
@@ -4006,88 +4238,35 @@ document.getElementById('foodbox-modal').addEventListener('click', e => {
   if (e.target.id === 'foodbox-modal') closeFoodboxModal();
 });
 
-// Swipe-to-delete for a food box row — same gesture, threshold, and red
-// reveal as the grocery list's attachGroceryRowGestures. A tap that never
-// turned into a swipe opens the edit sheet instead, which is why the tap is
-// handled here rather than as a separate click listener: a click would also
-// fire at the end of a swipe.
-// The DB delete is optimistic and fires in parallel with the slide-out
-// animation, then the row is dropped from the DOM once that finishes —
-// deliberately not a full re-render, so the animation gets to play out.
-function attachFoodboxSwipe(el, entry) {
-  let startX = null, startY = null;
-  let currentDx = 0;
-  let isSwipe = false;
-
-  const SWIPE_CLAIM_PX = 10;
-  const DELETE_THRESHOLD = 80;
-
-  el.addEventListener('pointerdown', (e) => {
-    if (el.classList.contains('deleting')) return;
-    startX = e.clientX;
-    startY = e.clientY;
-    currentDx = 0;
-    isSwipe = false;
-    try { el.setPointerCapture(e.pointerId); } catch (_) {}
-  });
-
-  el.addEventListener('pointermove', (e) => {
-    if (startX === null) return;
-    const dx = e.clientX - startX;
-    const dy = e.clientY - startY;
-
-    if (!isSwipe && dx < -SWIPE_CLAIM_PX && Math.abs(dx) > Math.abs(dy)) {
-      isSwipe = true;
-      el.classList.add('swiping');
-    }
-    if (isSwipe) {
-      currentDx = Math.min(0, dx);
-      el.style.transform = `translateX(${currentDx}px)`;
-      const reveal = el.querySelector('.delete-reveal');
-      if (reveal) {
-        reveal.classList.add('active');
-        reveal.style.width = Math.abs(currentDx) + 'px';
-        reveal.classList.toggle('past-threshold', currentDx < -DELETE_THRESHOLD);
-      }
+// Remove a food box (swipe left). The row leaves the list at once and an
+// "Ångra" toast can put the very same row back.
+function removeFoodbox(entry) {
+  cookedLog = cookedLog.filter(e => e.id !== entry.id);
+  showUndoToast(`${entry.recipe_name} borttagen`, () => restoreFoodbox(entry));
+  db.from('cooked_log').delete().eq('id', entry.id).then(({ error }) => {
+    if (error) {
+      console.error('Delete failed:', error.message);
+      hideUndoToast();
+      showToast('Kunde inte ta bort 😕');
+      loadCookedLog();
     }
   });
+}
 
-  el.addEventListener('pointerup', (e) => {
-    if (startX === null) return;
-    if (!isSwipe) {
-      const moved = Math.abs(e.clientX - startX) + Math.abs(e.clientY - startY);
-      startX = startY = null;
-      if (moved < SWIPE_CLAIM_PX && !el.classList.contains('deleting')) openFoodboxModal(entry);
-      return;
-    }
-    el.classList.remove('swiping');
-
-    if (currentDx < -DELETE_THRESHOLD) {
-      el.classList.add('deleting');
-      el.style.transform = '';
-      cookedLog = cookedLog.filter(e => e.id !== entry.id);
-      db.from('cooked_log').delete().eq('id', entry.id)
-        .then(({ error }) => { if (error) console.error('Delete failed:', error.message); });
-      setTimeout(() => el.remove(), 260);
-    } else {
-      el.style.transform = '';
-      const reveal = el.querySelector('.delete-reveal');
-      if (reveal) { reveal.style.width = '0'; reveal.classList.remove('active', 'past-threshold'); }
-    }
-    startX = startY = null;
-    currentDx = 0;
-    isSwipe = false;
-  });
-
-  el.addEventListener('pointercancel', () => {
-    el.classList.remove('swiping');
-    el.style.transform = '';
-    const reveal = el.querySelector('.delete-reveal');
-    if (reveal) { reveal.style.width = '0'; reveal.classList.remove('active', 'past-threshold'); }
-    startX = startY = null;
-    currentDx = 0;
-    isSwipe = false;
-  });
+async function restoreFoodbox(entry) {
+  const { data, error } = await db.from('cooked_log').insert({
+    id: entry.id,
+    household_id: currentHousehold.id,
+    recipe_id: entry.recipe_id,
+    recipe_name: entry.recipe_name,
+    emoji: entry.emoji,
+    image_url: entry.image_url,
+    cooked_at: entry.cooked_at,
+    created_by: currentUser?.id || null
+  }).select().single();
+  if (error) throw error;
+  if (!cookedLog.find(e => e.id === data.id)) cookedLog.unshift(mapCookedLog(data));
+  renderHomeCookedLog();
 }
 
 function subscribeToCookedLog() {
@@ -4362,9 +4541,12 @@ function subscribeToRecipes() {
     .on('postgres_changes', {
       event: '*',
       schema: 'public',
-      table: 'recipes',
-      filter: `household_id=eq.${currentHousehold.id}`
+      table: 'recipes'
     }, async (payload) => {
+      // No column filter on purpose (a DELETE event only carries the id, so a
+      // household filter would drop removals from the other phone). INSERT/
+      // UPDATE are limited to rows RLS lets this user see, plus this check.
+      if (payload.eventType !== 'DELETE' && payload.new.household_id !== currentHousehold.id) return;
       if (payload.eventType === 'INSERT') {
         // Only add if we don't already have it (avoid duplicates)
         if (!recipes.find(r => r.id === payload.new.id)) {
@@ -4374,8 +4556,9 @@ function subscribeToRecipes() {
           if (recipe) { recipes.push(recipe); recipes.sort(byName); renderRecipes(); }
         }
       } else if (payload.eventType === 'DELETE') {
+        const had = recipes.some(r => r.id === payload.old.id);
         recipes = recipes.filter(r => r.id !== payload.old.id);
-        renderRecipes();
+        if (had) renderRecipes();
       } else if (payload.eventType === 'UPDATE') {
         // Wait briefly so ingredient/step changes are committed before re-fetching
         setTimeout(async () => {
@@ -4590,118 +4773,21 @@ function createGroceryElement(item) {
 }
 
 // ── ROW GESTURES ──
-// Two gestures live on every grocery row:
-//   • Long-press (500ms, no movement) → reveal the "Ändra" pill so you can edit
-//   • Swipe left past a threshold → delete the row (with a snap-back if you
-//     don't swipe far enough — iOS-style commit-on-release)
-// A normal tap still toggles checked; tapping while a pill is revealed just
-// dismisses the reveal. We use pointer events so the same code works on
-// touch, mouse, and pen.
+// Grocery rows use the shared swipe engine (attachSwipe):
+//   • swipe left → remove the row (an "Ångra" toast can put it back)
+//   • hold 500ms → reveal the "Ändra" pill so you can edit
+// A normal tap still toggles checked (the click listener below); tapping while
+// a pill is revealed just dismisses it.
 function attachGroceryRowGestures(el, item) {
-  let startX = null, startY = null;
-  let currentDx = 0;
-  let isSwipe = false;
-  let longPressTimer = null;
-  let longPressFired = false;
-
-  const LONG_PRESS_MS = 500;
-  const SWIPE_CLAIM_PX = 10;    // start treating the drag as a swipe after this
-  const DELETE_THRESHOLD = 80;  // swipe past this to commit the delete on release
-
-  el.addEventListener('pointerdown', (e) => {
-    if (el.classList.contains('deleting')) return;
-    startX = e.clientX;
-    startY = e.clientY;
-    currentDx = 0;
-    isSwipe = false;
-    longPressFired = false;
-
-    // Long-press timer — fires only if the user stays still.
-    longPressTimer = setTimeout(() => {
-      if (!isSwipe) {
-        // Only one row can be revealed at a time.
-        document.querySelectorAll('.grocery-item.edit-revealed')
-          .forEach(r => r.classList.remove('edit-revealed'));
-        el.classList.add('edit-revealed');
-        longPressFired = true;
-      }
-      longPressTimer = null;
-    }, LONG_PRESS_MS);
-
-    try { el.setPointerCapture(e.pointerId); } catch (_) {}
-  });
-
-  el.addEventListener('pointermove', (e) => {
-    if (startX === null) return;
-    const dx = e.clientX - startX;
-    const dy = e.clientY - startY;
-
-    // Any real movement means this isn't a long-press.
-    if (longPressTimer && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) {
-      clearTimeout(longPressTimer);
-      longPressTimer = null;
+  const gesture = attachSwipe(el, {
+    onLeft: () => removeGroceryItem(item),
+    onRemoved: () => { cleanupEmptyCategories(); updateGroceryMeta(); renderHomeGrocery(); },
+    onLongPress: () => {
+      // Only one row can be revealed at a time.
+      document.querySelectorAll('.grocery-item.edit-revealed')
+        .forEach(r => r.classList.remove('edit-revealed'));
+      el.classList.add('edit-revealed');
     }
-
-    // Claim the horizontal swipe gesture if the user is pulling left
-    // and the motion is more horizontal than vertical.
-    if (!isSwipe && dx < -SWIPE_CLAIM_PX && Math.abs(dx) > Math.abs(dy)) {
-      isSwipe = true;
-      el.classList.add('swiping');
-    }
-    if (isSwipe) {
-      currentDx = Math.min(0, dx); // left-only — no rubber-band to the right
-      el.style.transform = `translateX(${currentDx}px)`;
-      const reveal = el.querySelector('.delete-reveal');
-      if (reveal) {
-        reveal.classList.add('active');
-        reveal.style.width = Math.abs(currentDx) + 'px';
-        reveal.classList.toggle('past-threshold', currentDx < -DELETE_THRESHOLD);
-      }
-    }
-  });
-
-  el.addEventListener('pointerup', async () => {
-    if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
-
-    if (isSwipe) {
-      el.classList.remove('swiping');
-      if (currentDx < -DELETE_THRESHOLD) {
-        // Commit delete — CSS animates off-screen, then we drop the DOM
-        // node and the DB row. Optimistic: DB call runs in parallel.
-        el.classList.add('deleting');
-        el.style.transform = '';
-        groceryItems = groceryItems.filter(i => i.id !== item.id);
-        db.from('grocery_items').delete().eq('id', item.id)
-          .then(({ error }) => { if (error) console.error('Delete failed:', error.message); });
-        setTimeout(() => {
-          el.remove();
-          cleanupEmptyCategories();
-          updateGroceryMeta();
-        }, 260);
-      } else {
-        // Short of the threshold — snap back home.
-        el.style.transform = '';
-        const reveal = el.querySelector('.delete-reveal');
-        if (reveal) { reveal.style.width = '0'; reveal.classList.remove('active', 'past-threshold'); }
-      }
-    }
-
-    startX = startY = null;
-    currentDx = 0;
-    isSwipe = false;
-    // NOTE: longPressFired intentionally NOT cleared here — the click
-    // handler below still needs to see it to suppress the synthetic tap.
-  });
-
-  el.addEventListener('pointercancel', () => {
-    if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
-    el.classList.remove('swiping');
-    el.style.transform = '';
-    const reveal = el.querySelector('.delete-reveal');
-    if (reveal) { reveal.style.width = '0'; reveal.classList.remove('active', 'past-threshold'); }
-    startX = startY = null;
-    currentDx = 0;
-    isSwipe = false;
   });
 
   el.addEventListener('click', async (e) => {
@@ -4709,7 +4795,7 @@ function attachGroceryRowGestures(el, item) {
     if (e.target.classList.contains('grocery-item-edit')) {
       e.stopPropagation();
       el.classList.remove('edit-revealed');
-      longPressFired = false;
+      gesture.consumeLongPress();
       const current = groceryItems.find(i => i.id === item.id);
       if (current) openGroceryEditModal(current);
       return;
@@ -4718,8 +4804,7 @@ function attachGroceryRowGestures(el, item) {
     // The synthetic click that fires right after a long-press would
     // otherwise immediately dismiss the reveal. Swallow it here so the
     // user can actually see and tap the "Ändra" pill.
-    if (longPressFired) {
-      longPressFired = false;
+    if (gesture.consumeLongPress()) {
       e.stopPropagation(); // keep the global dismiss handler quiet too
       return;
     }
@@ -4754,6 +4839,29 @@ function attachGroceryRowGestures(el, item) {
         }
       });
   });
+}
+
+// Remove a grocery row. Optimistic: it leaves the list at once and an "Ångra"
+// toast can put the same row back; if the database refuses it comes back.
+function removeGroceryItem(item) {
+  groceryItems = groceryItems.filter(i => i.id !== item.id);
+  showUndoToast(`${item.name} borttagen`, () => restoreGroceryItem(item));
+  db.from('grocery_items').delete().eq('id', item.id).then(({ error }) => {
+    if (error) {
+      console.error('Delete failed:', error.message);
+      hideUndoToast();
+      showToast('Kunde inte ta bort 😕');
+      if (!groceryItems.find(i => i.id === item.id)) groceryItems.push(item);
+      renderGrocery(true);
+    }
+  });
+}
+
+async function restoreGroceryItem(item) {
+  const { data, error } = await db.from('grocery_items').insert(item).select().single();
+  if (error) throw error;
+  if (!groceryItems.find(i => i.id === data.id)) groceryItems.push(data);
+  renderGrocery(true);
 }
 
 // Tap anywhere outside a revealed row dismisses the "Ändra" pill.
@@ -5628,19 +5736,26 @@ function ratingPickerHtml(current, size = '') {
     </button>`).join('');
 }
 
-async function togglePlanned(recipe) {
+// Plans a recipe or takes it out of the week.
+//   cooked   — taking it out because it got cooked: logs a food box (Matlådor)
+//   withUndo — taking it out should offer an "Ångra" toast
+// Taking a recipe out of the week any other way does NOT log a food box.
+async function togglePlanned(recipe, { cooked = false, withUndo = false } = {}) {
   const newValue = !recipe.planned;
   const { error } = await db.from('recipes').update({ planned: newValue }).eq('id', recipe.id);
-  if (error) { showToast('Kunde inte uppdatera 😕'); return; }
+  if (error) { showToast('Kunde inte uppdatera 😕'); renderRecipes(); return; }
   recipe.planned = newValue;
   const idx = recipes.findIndex(r => r.id === recipe.id);
   if (idx !== -1) recipes[idx].planned = newValue;
-  showToast(newValue ? `${recipe.name} tillagd i veckan 🗓️` : `${recipe.name} borttagen från veckan`);
+  if (newValue) showToast(`${recipe.name} tillagd i veckan 🗓️`);
+  else if (cooked) showToast(`${recipe.name} är lagad – ligger nu bland matlådorna 🍱`);
+  else if (withUndo) showUndoToast(`${recipe.name} borttagen från veckan`, () => togglePlanned(recipe));
+  else showToast(`${recipe.name} borttagen från veckan`);
   renderRecipes();
 
-  // Unticking = "we cooked this" — log it as a food box. Not awaited so the
-  // toast and list update above don't wait on a second network round trip.
-  if (!newValue) logCookedBox(recipe);
+  // Marked as cooked — log it as a food box. Not awaited so the toast and
+  // list update above don't wait on a second network round trip.
+  if (!newValue && cooked) logCookedBox(recipe);
 }
 
 function renderHome() {
@@ -5656,19 +5771,26 @@ function renderHome() {
   empty.style.display = planned.length === 0 ? 'block' : 'none';
   planned.forEach(recipe => {
     const el = document.createElement('div');
-    el.className = 'recipe-card';
+    el.className = 'recipe-card swipeable';
     el.innerHTML = `
+      <div class="delete-reveal"><span class="delete-reveal-label">Ta bort från veckan</span></div>
+      <div class="plan-reveal"><span class="plan-reveal-label">Lagad ✓</span></div>
       ${recipeThumbHtml(recipe)}
       <div class="recipe-info">
-        <div class="recipe-name">${recipe.name}</div>
+        <div class="recipe-name">${escapeHtml(recipe.name)}</div>
         ${recipeMetaRowHtml(recipe)}
       </div>
-      <button class="recipe-plan-btn active" title="Ta bort från veckan">✓</button>
+      <button class="recipe-plan-btn active" title="Markera som lagad">✓</button>
     `;
-    el.addEventListener('click', () => openRecipeDetail(recipe));
-    el.querySelector('.recipe-plan-btn').addEventListener('click', (e) => {
-      e.stopPropagation();
-      togglePlanned(recipe);
+    // Same rule as everywhere: right = move on (cooked → a food box),
+    // left = remove from the week. The ✓ button does the same as swipe right.
+    attachSwipe(el, {
+      onTap: () => openRecipeDetail(recipe),
+      onLeft: () => togglePlanned(recipe, { withUndo: true }),
+      onRight: () => togglePlanned(recipe, { cooked: true })
+    });
+    el.querySelector('.recipe-plan-btn').addEventListener('click', () => {
+      togglePlanned(recipe, { cooked: true });
     });
     list.appendChild(el);
   });
@@ -5715,6 +5837,7 @@ function renderHomeCookedLog() {
     const badgeText = overdue ? 'Töm nu 🗑️' : `Dag ${Math.max(days, 0)} av 6`;
     el.innerHTML = `
       <div class="delete-reveal"><span class="delete-reveal-label">Ta bort</span></div>
+      <div class="plan-reveal"><span class="plan-reveal-label">Frys in ❄️</span></div>
       ${thumb}
       <div class="recipe-info">
         <div class="recipe-name">${escapeHtml(entry.recipe_name)}</div>
@@ -5722,7 +5845,11 @@ function renderHomeCookedLog() {
       </div>
       <div class="foodbox-badge${overdue ? ' overdue' : ''}">${badgeText}</div>
     `;
-    attachFoodboxSwipe(el, entry);
+    attachSwipe(el, {
+      onTap: () => openFoodboxModal(entry),
+      onLeft: () => removeFoodbox(entry),
+      onRight: () => startFreezeFromBox(entry)
+    });
     list.appendChild(el);
   });
 }
@@ -5807,82 +5934,18 @@ function renderRecipes() {
       <div class="plan-reveal"><span class="plan-reveal-label">${recipe.planned ? 'Ta bort från veckan' : 'Planera 🗓️'}</span></div>
       ${recipeThumbHtml(recipe)}
       <div class="recipe-info">
-        <div class="recipe-name">${recipe.name}</div>
+        <div class="recipe-name">${escapeHtml(recipe.name)}</div>
         ${recipeMetaRowHtml(recipe)}
       </div>
     `;
-    // No click listener here — attachRecipePlanSwipe opens the detail page
-    // itself when the gesture turned out to be a plain tap.
-    attachRecipePlanSwipe(el, recipe);
+    // Swipe right plans the recipe (or takes it out of the week again); a plain
+    // tap opens it. Taking it out here does not log a food box.
+    attachSwipe(el, {
+      onTap: () => openRecipeDetail(recipe),
+      onRight: () => togglePlanned(recipe, { withUndo: true })
+    });
     list.appendChild(el);
   });
-}
-
-// Swipe a recipe card right to put it in the week (or take it out again).
-// Deliberately the mirror image of attachFoodboxSwipe: same claim distance
-// and same 80px threshold, opposite direction — so no card ever has to guess
-// which of the two gestures a finger meant.
-// The tap is handled in pointerup rather than as a click listener, because a
-// click also fires at the end of a swipe and would open the detail page on
-// top of the action you just performed.
-function attachRecipePlanSwipe(el, recipe) {
-  let startX = null, startY = null;
-  let currentDx = 0;
-  let isSwipe = false;
-
-  const SWIPE_CLAIM_PX = 10;
-  const PLAN_THRESHOLD = 80;
-
-  function reset() {
-    el.classList.remove('swiping');
-    el.style.transform = '';
-    const reveal = el.querySelector('.plan-reveal');
-    if (reveal) { reveal.style.width = '0'; reveal.classList.remove('active', 'past-threshold'); }
-    startX = startY = null;
-    currentDx = 0;
-    isSwipe = false;
-  }
-
-  el.addEventListener('pointerdown', (e) => {
-    startX = e.clientX;
-    startY = e.clientY;
-    currentDx = 0;
-    isSwipe = false;
-    try { el.setPointerCapture(e.pointerId); } catch (_) {}
-  });
-
-  el.addEventListener('pointermove', (e) => {
-    if (startX === null) return;
-    const dx = e.clientX - startX;
-    const dy = e.clientY - startY;
-
-    if (!isSwipe && dx > SWIPE_CLAIM_PX && Math.abs(dx) > Math.abs(dy)) {
-      isSwipe = true;
-      el.classList.add('swiping');
-    }
-    if (isSwipe) {
-      currentDx = Math.max(0, dx);
-      el.style.transform = `translateX(${currentDx}px)`;
-      const reveal = el.querySelector('.plan-reveal');
-      if (reveal) {
-        reveal.classList.add('active');
-        reveal.style.width = currentDx + 'px';
-        reveal.classList.toggle('past-threshold', currentDx > PLAN_THRESHOLD);
-      }
-    }
-  });
-
-  el.addEventListener('pointerup', (e) => {
-    if (startX === null) return;
-    const wasSwipe = isSwipe;
-    const passed = isSwipe && currentDx > PLAN_THRESHOLD;
-    const moved = Math.abs(e.clientX - startX) + Math.abs(e.clientY - startY);
-    reset();
-    if (passed) { togglePlanned(recipe); return; }
-    if (!wasSwipe && moved < SWIPE_CLAIM_PX) openRecipeDetail(recipe);
-  });
-
-  el.addEventListener('pointercancel', reset);
 }
 
 document.getElementById('recipe-search').addEventListener('input', renderRecipes);
@@ -7195,6 +7258,12 @@ window.addEventListener('popstate', () => {
   }
   // No modal was open — let the browser handle it normally (navigate back)
 });
+
+// Swipe down to close, on the bottom sheets that have a handle.
+attachSheetDrag('foodbox-modal', closeFoodboxModal);
+attachSheetDrag('freezer-modal', closeFreezerModal);
+attachSheetDrag('confirm-product-modal', closeConfirmModal);
+attachSheetDrag('ingredient-modal', closeIngredientPicker);
 
 // Init — check if already logged in
 async function initApp() {
