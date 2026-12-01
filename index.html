@@ -2239,7 +2239,10 @@
      the breathing room back on the inside. */
   .account-sheet-top {
     position: sticky;
-    top: 0;
+    /* The sheet has 28px of top padding, and sticky measures from inside it —
+       so top: 0 would stop the bar 28px short of the edge and let the content
+       scroll past above the handle. -28px pins it flush with the sheet's top. */
+    top: -28px;
     z-index: 2;
     background: var(--white);
     margin: -28px -24px 20px;
@@ -3082,7 +3085,7 @@ function loadZxing() {
 // On every deploy, bump APP_VERSION here AND the "version" field in
 // version.json. When the two don't match, show the banner so users
 // can reload into the new code. Skip-fails silently when offline.
-const APP_VERSION = '2.20.0';
+const APP_VERSION = '2.20.1';
 
 // Show the running version as a small footer in the account menu.
 document.getElementById('account-version').textContent = `Version ${APP_VERSION}`;
