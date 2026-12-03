@@ -2466,6 +2466,42 @@
     .toast, .undo-toast { bottom: 32px; }
     .update-banner { bottom: 32px; }
   }
+
+  /* ── LOADING STATES ──
+     While the first data is on its way, lists show grey placeholder rows
+     instead of a blank screen, and the "empty" messages stay hidden so
+     "Inget planerat än" never flashes before the real list arrives.
+     body.is-loading is switched on and off by setLoading() in the script. */
+  .skeleton-list { display: none; flex-direction: column; gap: 10px; margin-bottom: 10px; }
+  body.is-loading .skeleton-list { display: flex; }
+  body.is-loading .list-empty { display: none !important; }
+  .skeleton-row {
+    height: 68px;
+    border-radius: 18px;
+    background: linear-gradient(90deg, var(--gray-1) 0%, var(--gray-2) 50%, var(--gray-1) 100%);
+    background-size: 200% 100%;
+    animation: skeleton-shimmer 1.4s ease-in-out infinite;
+  }
+  .skeleton-row.slim { height: 52px; border-radius: 14px; }
+  @keyframes skeleton-shimmer {
+    from { background-position: 200% 0; }
+    to   { background-position: -200% 0; }
+  }
+
+  /* ── REDUCED MOTION ──
+     People who turn on "reduce motion" in their phone settings get no sliding,
+     fading or shimmering. Durations are near zero rather than "none" so that
+     anything waiting for an animation to end still finishes. */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+    .skeleton-row { background: var(--gray-2); }
+  }
+
 </style>
 </head>
 <body>
@@ -2625,6 +2661,7 @@
       </button>
 
       <div class="section-label">Planerat</div>
+      <div class="skeleton-list" aria-hidden="true"><div class="skeleton-row"></div><div class="skeleton-row"></div></div>
       <div class="recipe-list" id="home-list"></div>
       <div class="list-empty" id="home-empty">
         <div class="list-empty-icon">🗓️</div>
@@ -2648,6 +2685,7 @@
       <!-- Food boxes: logged automatically when a recipe is unticked from
            "Planerat" on Hem. Hidden entirely when there are none. -->
       <div class="section-label" id="foodbox-label">Matlådor</div>
+      <div class="skeleton-list" aria-hidden="true"><div class="skeleton-row"></div><div class="skeleton-row"></div></div>
       <div class="recipe-list" id="foodbox-list"></div>
       <!-- Always visible, so a food box with no recipe behind it is still
            one tap away even when the list is empty. -->
@@ -2684,6 +2722,7 @@
         <button class="add-btn" id="grocery-add-btn" type="button" aria-label="Lägg till vara">+</button>
       </form>
       <div class="section-label" id="grocery-section-label">Varor</div>
+      <div class="skeleton-list" aria-hidden="true"><div class="skeleton-row slim"></div><div class="skeleton-row slim"></div><div class="skeleton-row slim"></div><div class="skeleton-row slim"></div></div>
       <div class="grocery-list" id="grocery-list"></div>
       <div class="list-empty" id="grocery-empty" style="display:none;">
         <div class="list-empty-icon">🛒</div>
@@ -2725,6 +2764,7 @@
         </form>
       </div>
 
+      <div class="skeleton-list" aria-hidden="true"><div class="skeleton-row"></div><div class="skeleton-row"></div><div class="skeleton-row"></div><div class="skeleton-row"></div></div>
       <div class="recipe-list" id="recipe-list"></div>
     </div>
   </div>
@@ -3109,7 +3149,7 @@ function loadZxing() {
 // On every deploy, bump APP_VERSION here AND the "version" field in
 // version.json. When the two don't match, show the banner so users
 // can reload into the new code. Skip-fails silently when offline.
-const APP_VERSION = '2.21.2';
+const APP_VERSION = '2.22.0';
 
 // Show the running version as a small footer in the account menu.
 document.getElementById('account-version').textContent = `Version ${APP_VERSION}`;
@@ -3825,7 +3865,10 @@ document.getElementById('freezer-banner').addEventListener('click', () => {
   switchTab('foodboxes');
   // Wait a frame so the screen is visible before scrolling to the freezer.
   requestAnimationFrame(() => {
-    document.getElementById('freezer-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    document.getElementById('freezer-section').scrollIntoView({
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+      block: 'start'
+    });
   });
 });
 
@@ -4718,6 +4761,16 @@ async function updateRecipeInDB(id, recipeData) {
 
   if (error) { console.error('Error updating recipe:', error.message); return { error: error.message }; }
   return true;
+}
+
+// Loading placeholders (see LOADING STATES in the CSS). The 8 second timer is
+// a safety net: if the network is down and the loads never finish, the grey
+// rows give way to the normal empty messages instead of shimmering forever.
+let loadingTimer = null;
+function setLoading(on) {
+  document.body.classList.toggle('is-loading', on);
+  clearTimeout(loadingTimer);
+  if (on) loadingTimer = setTimeout(() => document.body.classList.remove('is-loading'), 8000);
 }
 
 function showToast(msg) {
@@ -6976,6 +7029,7 @@ async function checkHousehold() {
       updateAccountPanel();
       hideAuthScreens();
       switchTab(rememberedTab());
+      setLoading(true);
       await loadGrocery();
       subscribeToGrocery();
       await loadRecipes();
@@ -6988,6 +7042,7 @@ async function checkHousehold() {
       startBackgroundRefresh();
       // After recipes exist, so the remembered one can actually be found.
       restoreOpenRecipe();
+      setLoading(false);
       return;
     }
   }
@@ -7043,10 +7098,12 @@ document.getElementById('household-submit').addEventListener('click', async () =
   // Deliberately Hem, not the remembered tab — you've just created or joined
   // a household, so there's no previous place to return to.
   switchTab('home');
+  setLoading(true);
   await loadGrocery();
   subscribeToGrocery();
   startBackgroundRefresh();
   renderRecipes();
+  setLoading(false);
   btn.disabled = false;
 });
 
