@@ -2467,6 +2467,69 @@
     .update-banner { bottom: 32px; }
   }
 
+  /* ── GESTURE TIPS ──
+     A small dismissible line above a list that teaches the swipe for that
+     screen. Dismissed once = gone for good (remembered in localStorage). */
+  .gesture-tip {
+    display: none;
+    align-items: center;
+    gap: 8px;
+    margin: 0 24px 12px;
+    padding: 10px 6px 10px 14px;
+    background: var(--orange-light);
+    border-radius: 14px;
+    font-size: 0.8rem;
+    line-height: 1.35;
+    color: var(--black);
+  }
+  .gesture-tip-text { flex: 1; }
+  .gesture-tip-close {
+    position: relative;
+    flex-shrink: 0;
+    width: 28px; height: 28px;
+    border: none; padding: 0;
+    border-radius: 50%;
+    background: transparent;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .gesture-tip-close::after {
+    content: '';
+    position: absolute;
+    top: 50%; left: 50%;
+    width: 44px; height: 44px;
+    transform: translate(-50%, -50%);
+  }
+  .icon-tip-close {
+    width: 14px; height: 14px;
+    fill: none; stroke: var(--gray-4); stroke-width: 2.4;
+    stroke-linecap: round; stroke-linejoin: round;
+  }
+
+  /* One tap on Hem: every ingredient of everything in Planerat goes to Inköp. */
+  .home-plan-action {
+    display: none;
+    align-items: center; justify-content: center; gap: 8px;
+    width: calc(100% - 48px);
+    margin: 12px 24px 0;
+    padding: 14px 16px;
+    border: none;
+    border-radius: var(--radius-md);
+    background: var(--orange-light);
+    color: var(--orange);
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-size: 0.9rem; font-weight: 700;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .home-plan-action:disabled { opacity: 0.6; cursor: default; }
+  .home-plan-action svg {
+    width: 18px; height: 18px;
+    fill: none; stroke: currentColor; stroke-width: 2;
+    stroke-linecap: round; stroke-linejoin: round;
+  }
+
   /* ── LOADING STATES ──
      While the first data is on its way, lists show grey placeholder rows
      instead of a blank screen, and the "empty" messages stay hidden so
@@ -2640,7 +2703,7 @@
   <div class="screen" id="screen-home">
     <div class="screen-scroll">
       <div class="recipes-header">
-        <div class="recipes-title">Den här veckan</div>
+        <div class="recipes-title">Hem</div>
         <div class="recipes-sub" id="home-count">0 recept planerade</div>
       </div>
       <!-- Shown only when something in the freezer is about to go bad or is
@@ -2662,11 +2725,13 @@
 
       <div class="section-label">Planerat</div>
       <div class="skeleton-list" aria-hidden="true"><div class="skeleton-row"></div><div class="skeleton-row"></div></div>
+      <div class="gesture-tip" id="tip-home" data-tip="home"><span class="gesture-tip-text"></span><button class="gesture-tip-close" type="button" aria-label="Stäng tips"><svg class="icon-tip-close" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg></button></div>
       <div class="recipe-list" id="home-list"></div>
+      <button class="home-plan-action" id="home-add-ingredients" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2 3h3l2.6 12.2a1.5 1.5 0 001.5 1.2h8.6a1.5 1.5 0 001.5-1.1L21 8H6"/></svg>Lägg ingredienserna i inköpslistan</button>
       <div class="list-empty" id="home-empty">
         <div class="list-empty-icon">🗓️</div>
         <div class="list-empty-title">Inget planerat än</div>
-        <div class="list-empty-sub">Gå till Recept och svep höger på det ni ska laga den här veckan</div>
+        <div class="list-empty-sub">Gå till Recept och svep höger på det ni ska laga härnäst</div>
         <button class="list-empty-btn" id="home-go-recipes">Bläddra recept</button>
       </div>
     </div>
@@ -2686,6 +2751,7 @@
            "Planerat" on Hem. Hidden entirely when there are none. -->
       <div class="section-label" id="foodbox-label">Matlådor</div>
       <div class="skeleton-list" aria-hidden="true"><div class="skeleton-row"></div><div class="skeleton-row"></div></div>
+      <div class="gesture-tip" id="tip-foodbox" data-tip="foodbox"><span class="gesture-tip-text"></span><button class="gesture-tip-close" type="button" aria-label="Stäng tips"><svg class="icon-tip-close" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg></button></div>
       <div class="recipe-list" id="foodbox-list"></div>
       <!-- Always visible, so a food box with no recipe behind it is still
            one tap away even when the list is empty. -->
@@ -2723,6 +2789,7 @@
       </form>
       <div class="section-label" id="grocery-section-label">Varor</div>
       <div class="skeleton-list" aria-hidden="true"><div class="skeleton-row slim"></div><div class="skeleton-row slim"></div><div class="skeleton-row slim"></div><div class="skeleton-row slim"></div></div>
+      <div class="gesture-tip" id="tip-grocery" data-tip="grocery"><span class="gesture-tip-text"></span><button class="gesture-tip-close" type="button" aria-label="Stäng tips"><svg class="icon-tip-close" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg></button></div>
       <div class="grocery-list" id="grocery-list"></div>
       <div class="list-empty" id="grocery-empty" style="display:none;">
         <div class="list-empty-icon">🛒</div>
@@ -2765,6 +2832,7 @@
       </div>
 
       <div class="skeleton-list" aria-hidden="true"><div class="skeleton-row"></div><div class="skeleton-row"></div><div class="skeleton-row"></div><div class="skeleton-row"></div></div>
+      <div class="gesture-tip" id="tip-recipes" data-tip="recipes"><span class="gesture-tip-text"></span><button class="gesture-tip-close" type="button" aria-label="Stäng tips"><svg class="icon-tip-close" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg></button></div>
       <div class="recipe-list" id="recipe-list"></div>
     </div>
   </div>
@@ -3149,7 +3217,7 @@ function loadZxing() {
 // On every deploy, bump APP_VERSION here AND the "version" field in
 // version.json. When the two don't match, show the banner so users
 // can reload into the new code. Skip-fails silently when offline.
-const APP_VERSION = '2.22.0';
+const APP_VERSION = '2.23.0';
 
 // Show the running version as a small footer in the account menu.
 document.getElementById('account-version').textContent = `Version ${APP_VERSION}`;
@@ -3722,6 +3790,42 @@ function escapeHtml(text) {
     { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
   ));
 }
+
+// ── GESTURE TIPS ──
+// One short line per screen that explains the swipe there. Shown only when
+// the list has something in it, and gone for good once closed.
+const TIP_KEY = 'mitt-kok-tips-dismissed';
+const GESTURE_TIPS = {
+  home:    'Svep höger när ni har lagat, vänster för att ta bort från Planerat.',
+  grocery: 'Svep vänster för att ta bort en vara. Håll in för att ändra.',
+  foodbox: 'Svep höger för att frysa in, vänster för att ta bort.',
+  recipes: 'Svep höger på ett recept för att planera det.'
+};
+function dismissedTips() {
+  try { return JSON.parse(localStorage.getItem(TIP_KEY) || '[]'); }
+  catch (e) { return []; }
+}
+function refreshGestureTips() {
+  const gone = dismissedTips();
+  const want = {
+    home: recipes.some(r => r.planned),
+    grocery: groceryItems.length > 0,
+    foodbox: cookedLog.length > 0,
+    recipes: recipes.length > 0
+  };
+  document.querySelectorAll('.gesture-tip').forEach(el => {
+    const key = el.dataset.tip;
+    el.querySelector('.gesture-tip-text').textContent = GESTURE_TIPS[key] || '';
+    el.style.display = want[key] && !gone.includes(key) ? 'flex' : 'none';
+  });
+}
+document.querySelectorAll('.gesture-tip-close').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const key = btn.closest('.gesture-tip').dataset.tip;
+    try { localStorage.setItem(TIP_KEY, JSON.stringify([...new Set([...dismissedTips(), key])])); } catch (e) {}
+    refreshGestureTips();
+  });
+});
 
 // ── Dates ──
 // Freezer dates are plain 'YYYY-MM-DD' strings with no time of day, so there
@@ -5016,6 +5120,7 @@ function addGroceryItemToDOM(item) {
 
 // ── GROCERY ──
 function renderGrocery(skipAnimation = false) {
+  refreshGestureTips();
   // Keep the Home snapshot in step with the real list.
   renderHomeGrocery();
   const list = document.getElementById('grocery-list');
@@ -5831,10 +5936,10 @@ async function togglePlanned(recipe, { cooked = false, withUndo = false } = {}) 
   recipe.planned = newValue;
   const idx = recipes.findIndex(r => r.id === recipe.id);
   if (idx !== -1) recipes[idx].planned = newValue;
-  if (newValue) showToast(`${recipe.name} tillagd i veckan 🗓️`);
+  if (newValue) showToast(`${recipe.name} tillagd i Planerat 🗓️`);
   else if (cooked) showToast(`${recipe.name} är lagad – ligger nu bland matlådorna 🍱`);
-  else if (withUndo) showUndoToast(`${recipe.name} borttagen från veckan`, () => togglePlanned(recipe));
-  else showToast(`${recipe.name} borttagen från veckan`);
+  else if (withUndo) showUndoToast(`${recipe.name} borttagen från Planerat`, () => togglePlanned(recipe));
+  else showToast(`${recipe.name} borttagen från Planerat`);
   renderRecipes();
 
   // Marked as cooked — log it as a food box. Not awaited so the toast and
@@ -5843,6 +5948,7 @@ async function togglePlanned(recipe, { cooked = false, withUndo = false } = {}) 
 }
 
 function renderHome() {
+  refreshGestureTips();
   const list = document.getElementById('home-list');
   const empty = document.getElementById('home-empty');
   const count = document.getElementById('home-count');
@@ -5853,11 +5959,12 @@ function renderHome() {
   renderFreezer();
   list.innerHTML = '';
   empty.style.display = planned.length === 0 ? 'block' : 'none';
+  document.getElementById('home-add-ingredients').style.display = planned.length === 0 ? 'none' : 'flex';
   planned.forEach(recipe => {
     const el = document.createElement('div');
     el.className = 'recipe-card swipeable';
     el.innerHTML = `
-      <div class="delete-reveal"><span class="delete-reveal-label">Ta bort från veckan</span></div>
+      <div class="delete-reveal"><span class="delete-reveal-label">Ta bort från Planerat</span></div>
       <div class="plan-reveal"><span class="plan-reveal-label">Lagad ✓</span></div>
       ${recipeThumbHtml(recipe)}
       <div class="recipe-info">
@@ -5905,6 +6012,7 @@ function renderHomeGrocery() {
 // Called from renderHome() and whenever cookedLog changes (log, remove,
 // realtime update).
 function renderHomeCookedLog() {
+  refreshGestureTips();
   const list = document.getElementById('foodbox-list');
   list.innerHTML = '';
   if (cookedLog.length === 0) return;
@@ -6015,7 +6123,7 @@ function renderRecipes() {
     const el = document.createElement('div');
     el.className = 'recipe-card swipeable' + (recipe.planned ? ' is-planned' : '');
     el.innerHTML = `
-      <div class="plan-reveal"><span class="plan-reveal-label">${recipe.planned ? 'Ta bort från veckan' : 'Planera 🗓️'}</span></div>
+      <div class="plan-reveal"><span class="plan-reveal-label">${recipe.planned ? 'Ta bort från Planerat' : 'Planera 🗓️'}</span></div>
       ${recipeThumbHtml(recipe)}
       <div class="recipe-info">
         <div class="recipe-name">${escapeHtml(recipe.name)}</div>
@@ -6484,6 +6592,58 @@ document.getElementById('ingredient-add-btn').addEventListener('click', async ()
     closeIngredientPicker();
     closeRecipeDetail();
     switchTab('grocery');
+  }
+});
+
+// ── ADD EVERYTHING PLANNED TO THE GROCERY LIST ──
+// Same rows the recipe page adds one recipe at a time, but for every recipe
+// in Planerat. Heading lines are skipped, and so is anything already on the
+// list (or repeated between recipes), so one tap never doubles the list.
+// The toast has an Ångra that deletes exactly the rows this tap added.
+document.getElementById('home-add-ingredients').addEventListener('click', async () => {
+  const btn = document.getElementById('home-add-ingredients');
+  if (btn.disabled) return;
+  if (!currentGroceryListId) { showToast('Inköpslistan är inte redo än 😕'); return; }
+
+  const have = new Set(groceryItems.filter(i => !i.checked).map(i => String(i.name).trim().toLowerCase()));
+  const seen = new Set();
+  const rows = [];
+  let skipped = 0;
+  recipes.filter(r => r.planned).forEach(r => {
+    (r.ingredients || []).forEach(ing => {
+      if (typeof ing !== 'string' || !ing.trim() || isHeadingLine(ing)) return;
+      const key = ing.trim().toLowerCase();
+      if (have.has(key) || seen.has(key)) { skipped++; return; }
+      seen.add(key);
+      rows.push({ grocery_list_id: currentGroceryListId, name: ing.trim(), checked: false, category: categorize(ing) });
+    });
+  });
+  if (rows.length === 0) {
+    showToast(skipped ? 'Allt finns redan i inköpslistan 🛒' : 'Inga ingredienser att lägga till');
+    return;
+  }
+
+  btn.disabled = true;
+  try {
+    const { data, error } = await db.from('grocery_items').insert(rows).select();
+    if (error) throw error;
+    const added = data || [];
+    // Realtime may already have delivered some of these rows — never add twice.
+    added.forEach(row => { if (!groceryItems.find(i => i.id === row.id)) groceryItems.push(row); });
+    renderGrocery(true);
+    switchTab('grocery');
+    const ids = added.map(row => row.id);
+    showUndoToast(`${ids.length} ingredienser tillagda${skipped ? ` (${skipped} fanns redan)` : ''}`, async () => {
+      const { error: delError } = await db.from('grocery_items').delete().in('id', ids);
+      if (delError) throw delError;
+      groceryItems = groceryItems.filter(i => !ids.includes(i.id));
+      renderGrocery(true);
+    });
+  } catch (e) {
+    console.error('Add planned ingredients failed:', e && e.message ? e.message : e);
+    showToast('Kunde inte lägga till ingredienser 😕');
+  } finally {
+    btn.disabled = false;
   }
 });
 
