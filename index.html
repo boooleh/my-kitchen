@@ -2569,7 +2569,7 @@
     <div class="header-top">
       <div class="logo"><span class="logo-dot"></span> Mitt Kök</div>
       <!-- Opens the account sheet. Moved here from the nav so the nav only
-           holds Hem, Inköp and Recept. -->
+           holds the four places you go every day. -->
       <button class="header-avatar" id="nav-account" type="button" aria-label="Konto">
         <span id="nav-avatar">👩</span>
       </button>
@@ -2581,6 +2581,7 @@
     <button class="nav-btn" data-tab="home"><span class="nav-btn-icon">🏠</span>Hem</button>
     <button class="nav-btn" data-tab="grocery"><span class="nav-btn-icon">🛒</span>Inköp</button>
     <button class="nav-btn" data-tab="recipes"><span class="nav-btn-icon">📖</span>Recept</button>
+    <button class="nav-btn" data-tab="foodboxes"><span class="nav-btn-icon">🍱</span>Matlådor</button>
   </div>
 
   <!-- HOME SCREEN -->
@@ -2591,7 +2592,7 @@
         <div class="recipes-sub" id="home-count">0 recept planerade</div>
       </div>
       <!-- Shown only when something in the freezer is about to go bad or is
-           already past its date. Tapping scrolls down to the freezer list. -->
+           already past its date. Tapping opens the Matlådor tab at the freezer list. -->
       <button class="freezer-banner" id="freezer-banner" type="button">
         <span class="freezer-banner-icon">❄️</span>
         <span class="freezer-banner-text" id="freezer-banner-text"></span>
@@ -2615,10 +2616,22 @@
         <div class="list-empty-sub">Gå till Recept och svep höger på det ni ska laga den här veckan</div>
         <button class="list-empty-btn" id="home-go-recipes">Bläddra recept</button>
       </div>
+    </div>
+  </div>
+
+  <!-- FOOD BOXES SCREEN: Matlådor and Frysen, one list under the other. -->
+  <div class="screen" id="screen-foodboxes">
+    <div class="screen-scroll">
+      <div class="recipes-header">
+        <div>
+          <div class="recipes-title">Matlådor</div>
+          <div class="recipes-sub">Matlådor och frysen</div>
+        </div>
+      </div>
 
       <!-- Food boxes: logged automatically when a recipe is unticked from
-           "Planerat" above. Hidden entirely when there are none. -->
-      <div class="section-label foodbox-label-spacing" id="foodbox-label">Matlådor</div>
+           "Planerat" on Hem. Hidden entirely when there are none. -->
+      <div class="section-label" id="foodbox-label">Matlådor</div>
       <div class="recipe-list" id="foodbox-list"></div>
       <!-- Always visible, so a food box with no recipe behind it is still
            one tap away even when the list is empty. -->
@@ -3080,7 +3093,7 @@ function loadZxing() {
 // On every deploy, bump APP_VERSION here AND the "version" field in
 // version.json. When the two don't match, show the banner so users
 // can reload into the new code. Skip-fails silently when offline.
-const APP_VERSION = '2.20.1';
+const APP_VERSION = '2.21.0';
 
 // Show the running version as a small footer in the account menu.
 document.getElementById('account-version').textContent = `Version ${APP_VERSION}`;
@@ -3793,7 +3806,11 @@ function renderFreezer() {
 }
 
 document.getElementById('freezer-banner').addEventListener('click', () => {
-  document.getElementById('freezer-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  switchTab('foodboxes');
+  // Wait a frame so the screen is visible before scrolling to the freezer.
+  requestAnimationFrame(() => {
+    document.getElementById('freezer-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
 });
 
 // ── Add / edit sheet ──
@@ -4699,7 +4716,7 @@ function showToast(msg) {
 // lives in the same bar but opens a sheet, so it's excluded from both the
 // active-state toggle and the click handler below.
 const TAB_KEY = 'mitt-kok-tab';
-const TABS = ['home', 'grocery', 'recipes'];
+const TABS = ['home', 'grocery', 'recipes', 'foodboxes'];
 
 // Which tab to open on load. Validated against the list above so an old or
 // hand-edited value can't leave the app on a screen that doesn't exist.
