@@ -2467,6 +2467,24 @@
     .update-banner { bottom: 32px; }
   }
 
+  /* ── GROCERY LIST SWITCHER ──
+     A row of chips under the Inköp title, same look as the recipe filters.
+     The selected chip is orange; tapping it again opens the rename sheet. */
+  .grocery-list-chips {
+    display: flex; gap: 8px;
+    padding: 0 24px 14px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .grocery-list-chips::-webkit-scrollbar { display: none; }
+  .grocery-list-chips .filter-chip { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; }
+  .grocery-list-chips .filter-chip svg {
+    width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.4;
+    stroke-linecap: round; stroke-linejoin: round;
+  }
+  .grocery-list-chips .filter-chip.grocery-list-new { background: var(--orange-light); color: var(--orange); }
+  .freezer-remove-btn.armed { color: #b3261e; background: #fdecea; }
+
   /* ── GESTURE TIPS ──
      A small dismissible line above a list that teaches the swipe for that
      screen. Dismissed once = gone for good (remembered in localStorage). */
@@ -2776,12 +2794,13 @@
   <div class="screen" id="screen-grocery">
     <div class="screen-scroll">
       <div class="grocery-header">
-        <div class="grocery-title">Inköpslista</div>
+        <div class="grocery-title" id="grocery-title">Inköpslista</div>
         <div class="grocery-sub" id="grocery-count">0 varor</div>
         <div class="grocery-progress-track">
           <div class="grocery-progress-bar" id="grocery-progress-bar"></div>
         </div>
       </div>
+      <div class="grocery-list-chips" id="grocery-list-chips" role="group" aria-label="Inköpslistor"></div>
       <form class="grocery-add" autocomplete="off" onsubmit="return false;">
         <input class="grocery-input" id="grocery-input" type="text" autocomplete="new-password" autocorrect="off" autocapitalize="sentences" enterkeyhint="done" placeholder="Lägg till en vara..." />
         <button class="scan-btn" id="grocery-scan-btn" type="button" aria-label="Skanna streckkod">📷</button>
@@ -2854,6 +2873,27 @@
 <div class="update-banner" id="update-banner">
   <span class="update-banner-text">Ny version tillgänglig</span>
   <button class="update-banner-btn" id="update-reload" type="button">Ladda om</button>
+</div>
+
+<!-- NEW / RENAME / DELETE GROCERY LIST -->
+<div class="modal-overlay" id="grocery-list-modal">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title" id="grocery-list-modal-title">Ny lista</div>
+    <label class="modal-label" for="grocery-list-name-input">Namn</label>
+    <input
+      class="modal-input"
+      id="grocery-list-name-input"
+      type="text"
+      maxlength="24"
+      placeholder="t.ex. Julmat"
+      autocomplete="off"
+      autocorrect="off"
+      autocapitalize="sentences"
+      enterkeyhint="done" />
+    <button class="modal-save-btn" id="grocery-list-save-btn" type="button">Skapa lista</button>
+    <button class="freezer-remove-btn" id="grocery-list-delete-btn" type="button">Ta bort lista</button>
+  </div>
 </div>
 
 <!-- ADD / EDIT FOOD BOX MODAL -->
@@ -3217,7 +3257,7 @@ function loadZxing() {
 // On every deploy, bump APP_VERSION here AND the "version" field in
 // version.json. When the two don't match, show the banner so users
 // can reload into the new code. Skip-fails silently when offline.
-const APP_VERSION = '2.23.0';
+const APP_VERSION = '2.24.0';
 
 // Show the running version as a small footer in the account menu.
 document.getElementById('account-version').textContent = `Version ${APP_VERSION}`;
@@ -3253,6 +3293,11 @@ document.getElementById('update-reload').addEventListener('click', () => {
 // ── SUPABASE GROCERY SYNC ──
 let groceryChannel = null;
 let currentGroceryListId = null;
+// All the household's lists, oldest first. The oldest one ("Inköpslista") is
+// the default: it always exists and can be renamed but never deleted.
+let groceryLists = [];
+let groceryListsChannel = null;
+const GROCERY_LIST_KEY = 'mitt-kok-grocery-list';
 
 async function getOrCreateGroceryList() {
   // Look for an existing grocery list for this household
@@ -3296,8 +3341,294 @@ async function getOrCreateGroceryList() {
 
 // `quiet` skips the entry animation. A resync re-renders a list you're already
 // looking at, and replaying the animation every time reads as a flash.
+// ── SEVERAL GROCERY LISTS ──
+function currentGroceryList() { return groceryLists.find(l => l.id === currentGroceryListId) || null; }
+function isDefaultGroceryList(list) { return !!list && groceryLists.length > 0 && groceryLists[0].id === list.id; }
+
+// Used in toasts: "tillagda i Julmat" when there are several lists, plain
+// "i inköpslistan" when there is only one.
+function groceryListSuffix() {
+  const list = currentGroceryList();
+  return groceryLists.length > 1 && list ? ` i ${list.name}` : ' i inköpslistan';
+}
+
+function rememberGroceryList(id) {
+  try { localStorage.setItem(GROCERY_LIST_KEY, id); } catch (e) {}
+}
+function rememberedGroceryList() {
+  try { return localStorage.getItem(GROCERY_LIST_KEY); } catch (e) { return null; }
+}
+
+// Fetches the household's lists and decides which one is selected: the one
+// already open, else the one this phone used last, else the default.
+// Returns true if the selected list changed (e.g. it was deleted on the
+// other phone), so the caller knows the items need reloading.
+async function loadGroceryLists() {
+  const { data, error } = await db
+    .from('grocery_lists')
+    .select('id, name, created_at')
+    .eq('household_id', currentHousehold.id)
+    .order('created_at', { ascending: true });
+
+  if (error) {
+    console.error('Error loading grocery lists:', error.message);
+    if (!currentGroceryListId) currentGroceryListId = await getOrCreateGroceryList();
+    return false;
+  }
+
+  let rows = data || [];
+  if (rows.length === 0) {
+    const id = await getOrCreateGroceryList();
+    if (id) rows = [{ id, name: 'Inköpslista', created_at: new Date().toISOString() }];
+  }
+
+  const before = currentGroceryListId;
+  const pick = rows.find(l => l.id === currentGroceryListId)
+            || rows.find(l => l.id === rememberedGroceryList())
+            || rows[0];
+  const nextId = pick ? pick.id : null;
+
+  const signature = list => list.map(l => l.id + ':' + l.name).join('|');
+  const listsChanged = signature(rows) !== signature(groceryLists);
+  groceryLists = rows;
+  currentGroceryListId = nextId;
+  if (listsChanged || before !== nextId) renderGroceryLists();
+  return before !== nextId;
+}
+
+function renderGroceryLists() {
+  const box = document.getElementById('grocery-list-chips');
+  box.innerHTML = '';
+  groceryLists.forEach(list => {
+    const selected = list.id === currentGroceryListId;
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'filter-chip' + (selected ? ' active' : '');
+    chip.setAttribute('aria-pressed', selected ? 'true' : 'false');
+    const label = document.createElement('span');
+    label.textContent = list.name;
+    chip.appendChild(label);
+    if (selected) {
+      chip.setAttribute('aria-label', `${list.name}, tryck för att ändra`);
+      chip.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4 12.5-12.5z"/></svg>');
+    }
+    chip.addEventListener('click', () => {
+      if (selected) openGroceryListModal(list);
+      else selectGroceryList(list.id);
+    });
+    box.appendChild(chip);
+  });
+  const add = document.createElement('button');
+  add.type = 'button';
+  add.className = 'filter-chip grocery-list-new';
+  add.textContent = '+ Ny lista';
+  add.addEventListener('click', () => openGroceryListModal(null));
+  box.appendChild(add);
+
+  const list = currentGroceryList();
+  document.getElementById('grocery-title').textContent = list ? list.name : 'Inköpslista';
+  renderHomeGrocery();
+}
+
+// Loads the items of whichever list is selected right now. If you switch
+// lists again while this is in flight, the late answer is thrown away.
+async function fetchGroceryItems() {
+  const id = currentGroceryListId;
+  if (!id) return false;
+  const { data, error } = await db
+    .from('grocery_items')
+    .select('*')
+    .eq('grocery_list_id', id)
+    .order('created_at', { ascending: true });
+  if (error || !data || id !== currentGroceryListId) return false;
+  groceryItems = data;
+  renderGrocery(true);
+  return true;
+}
+
+async function selectGroceryList(id) {
+  if (!id || id === currentGroceryListId) return;
+  currentGroceryListId = id;
+  rememberGroceryList(id);
+  groceryItems = [];
+  setLoading(true);
+  renderGroceryLists();
+  renderGrocery(true);
+  await fetchGroceryItems();
+  setLoading(false);
+}
+
+// A list was created, renamed or deleted (here or on the other phone).
+let groceryListsSyncTimer = null;
+function scheduleGroceryListsSync() {
+  clearTimeout(groceryListsSyncTimer);
+  groceryListsSyncTimer = setTimeout(async () => {
+    const changed = await loadGroceryLists();
+    if (changed) { groceryItems = []; renderGrocery(true); await fetchGroceryItems(); }
+  }, 400);
+}
+
+// Its own channel, and failures here are deliberately quiet: if the table
+// isn't published for realtime yet (supabase-grocery-lists.sql not run), the
+// 45-second refresh still keeps the chips up to date, and a failed channel
+// must never trigger the full resync the items channel uses.
+function subscribeToGroceryLists() {
+  if (groceryListsChannel) groceryListsChannel.unsubscribe();
+  const channel = db.channel('grocery-lists-' + currentHousehold.id)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'grocery_lists' }, () => scheduleGroceryListsSync());
+  groceryListsChannel = channel;
+  channel.subscribe((status) => {
+    if (groceryListsChannel !== channel) return;
+    if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+      console.warn('Grocery lists realtime not available:', status, '— falling back to the periodic refresh.');
+    }
+  });
+}
+
+// ── NEW / RENAME / DELETE SHEET ──
+let editingGroceryListId = null;
+let groceryListDeleteArmed = false;
+
+function resetGroceryListDeleteBtn() {
+  const btn = document.getElementById('grocery-list-delete-btn');
+  groceryListDeleteArmed = false;
+  btn.textContent = 'Ta bort lista';
+  btn.classList.remove('armed');
+}
+
+function openGroceryListModal(list = null) {
+  editingGroceryListId = list ? list.id : null;
+  const input = document.getElementById('grocery-list-name-input');
+  input.value = list ? list.name : '';
+  document.getElementById('grocery-list-modal-title').textContent = list ? 'Ändra lista' : 'Ny lista';
+  document.getElementById('grocery-list-save-btn').textContent = list ? 'Spara' : 'Skapa lista';
+  // The default list can be renamed but never deleted.
+  resetGroceryListDeleteBtn();
+  document.getElementById('grocery-list-delete-btn').style.display = list && !isDefaultGroceryList(list) ? 'block' : 'none';
+  pushModalHistory();
+  document.getElementById('grocery-list-modal').classList.add('open');
+  if (!list) setTimeout(() => input.focus(), 350);
+}
+
+function closeGroceryListModal() {
+  document.getElementById('grocery-list-modal').classList.remove('open');
+  editingGroceryListId = null;
+  popModalHistory();
+}
+
+async function saveGroceryList() {
+  const input = document.getElementById('grocery-list-name-input');
+  const name = input.value.trim().slice(0, 24);
+  if (!name) { input.focus(); return; }
+
+  const id = editingGroceryListId;
+  if (groceryLists.some(l => l.id !== id && l.name.trim().toLowerCase() === name.toLowerCase())) {
+    showToast('Det finns redan en lista med det namnet');
+    return;
+  }
+  closeGroceryListModal();
+
+  // ── Rename ──
+  if (id) {
+    // .select() so a missing UPDATE policy (which changes nothing but raises
+    // no error) is caught instead of reported as "sparad".
+    const { data, error } = await db.from('grocery_lists').update({ name }).eq('id', id).select();
+    if (error || !data || data.length === 0) {
+      console.warn('Could not rename list:', error ? error.message : 'no rows updated (missing UPDATE policy?)');
+      showToast(error && error.code === '23505' ? 'Det finns redan en lista med det namnet' : 'Kunde inte spara 😕');
+      return;
+    }
+    const list = groceryLists.find(l => l.id === id);
+    if (list) list.name = name;
+    renderGroceryLists();
+    showToast('Listan döptes om ✏️');
+    return;
+  }
+
+  // ── New list ──
+  const { data, error } = await db.from('grocery_lists')
+    .insert({ household_id: currentHousehold.id, name })
+    .select('id, name, created_at')
+    .single();
+  if (error) {
+    console.warn('Could not create list:', error.message);
+    if (String(error.message).includes('grocery_lists_one_per_household')) {
+      console.warn('Run supabase-grocery-lists.sql in Supabase to allow several lists.');
+      showToast('Flera listor är inte aktiverade än 😕');
+    } else if (error.code === '23505') {
+      showToast('Det finns redan en lista med det namnet');
+    } else {
+      showToast('Kunde inte skapa listan 😕');
+    }
+    return;
+  }
+  if (!groceryLists.find(l => l.id === data.id)) groceryLists.push(data);
+  await selectGroceryList(data.id);
+  showToast(`${name} skapad 🛒`);
+}
+
+// Deleting takes the list's items with it, so the sheet needs a second tap
+// and the toast offers Ångra, which puts back the list and every item.
+async function deleteGroceryList(list) {
+  if (isDefaultGroceryList(list)) return;
+  const { data: items, error: itemsError } = await db.from('grocery_items').select('*').eq('grocery_list_id', list.id);
+  if (itemsError) { showToast('Kunde inte ta bort listan 😕'); return; }
+
+  // Items first, then the list — works whether or not the database cascades.
+  const { error: delItemsError } = await db.from('grocery_items').delete().eq('grocery_list_id', list.id);
+  if (delItemsError) { showToast('Kunde inte ta bort listan 😕'); return; }
+  const { error: delListError } = await db.from('grocery_lists').delete().eq('id', list.id);
+  if (delListError) {
+    console.warn('Could not delete list:', delListError.message);
+    if (items && items.length) await db.from('grocery_items').insert(items);
+    showToast('Kunde inte ta bort listan 😕');
+    return;
+  }
+
+  groceryLists = groceryLists.filter(l => l.id !== list.id);
+  if (currentGroceryListId === list.id) {
+    currentGroceryListId = null;
+    await selectGroceryList(groceryLists[0].id);
+  } else {
+    renderGroceryLists();
+  }
+  showUndoToast(`${list.name} borttagen`, async () => {
+    const { error } = await db.from('grocery_lists').insert({
+      id: list.id, household_id: currentHousehold.id, name: list.name, created_at: list.created_at
+    });
+    if (error) throw error;
+    if (items && items.length) {
+      const { error: restoreError } = await db.from('grocery_items').insert(items);
+      if (restoreError) throw restoreError;
+    }
+    await loadGroceryLists();
+    await selectGroceryList(list.id);
+  });
+}
+
+document.getElementById('grocery-list-save-btn').addEventListener('click', saveGroceryList);
+document.getElementById('grocery-list-name-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); saveGroceryList(); }
+});
+document.getElementById('grocery-list-delete-btn').addEventListener('click', async () => {
+  const list = groceryLists.find(l => l.id === editingGroceryListId);
+  if (!list || isDefaultGroceryList(list)) return;
+  if (!groceryListDeleteArmed) {
+    groceryListDeleteArmed = true;
+    const btn = document.getElementById('grocery-list-delete-btn');
+    btn.textContent = 'Tryck igen – listan och dess varor tas bort';
+    btn.classList.add('armed');
+    return;
+  }
+  closeGroceryListModal();
+  await deleteGroceryList(list);
+});
+document.getElementById('grocery-list-modal').addEventListener('click', e => {
+  if (e.target.id === 'grocery-list-modal') closeGroceryListModal();
+});
+
 async function loadGrocery(quiet = false) {
-  currentGroceryListId = await getOrCreateGroceryList();
+  await loadGroceryLists();
   if (!currentGroceryListId) return;
 
   // One cheap probe: if selecting `qty` errors, the migration hasn't run on
@@ -3379,6 +3710,9 @@ let refreshTimer = null;
 
 async function quietRefreshGrocery() {
   if (!currentGroceryListId || document.visibilityState !== 'visible') return;
+  // Lists first: one may have been added, renamed or deleted on the other phone.
+  const listChanged = await loadGroceryLists();
+  if (listChanged) { groceryItems = []; renderGrocery(true); }
   const { data, error } = await db
     .from('grocery_items')
     .select('*')
@@ -3461,6 +3795,7 @@ function subscribeToGrocery() {
   // Assign before subscribing: the callback can fire immediately, and the
   // guard inside it compares against this variable.
   groceryChannel = channel;
+  subscribeToGroceryLists();
 
   // Without this callback a failed subscription is completely silent — the
   // app looks fine and simply never receives another update.
@@ -5700,7 +6035,7 @@ async function addScannedItemToList({ barcode, name, category, qty, upsertCache 
     return false;
   }
 
-  showToast(`✓ Tillagd: ${name}`);
+  showToast(groceryLists.length > 1 && currentGroceryList() ? `✓ Tillagd i ${currentGroceryList().name}: ${name}` : `✓ Tillagd: ${name}`);
 
   // Tactile confirmation — a tiny buzz so the user feels that the scan
   // registered, in addition to the visual toast. Works on Android/Chrome;
@@ -5995,15 +6330,18 @@ function renderHomeGrocery() {
   const total = groceryItems.length;
   const left = groceryItems.filter(i => !i.checked).length;
 
+  // With several lists the card follows the one selected in Inköp, and says which.
+  const list = currentGroceryList();
+  const many = groceryLists.length > 1 && list;
   if (total === 0) {
-    title.textContent = 'Inköpslistan är tom';
+    title.textContent = many ? `${list.name} är tom` : 'Inköpslistan är tom';
     sub.textContent = 'Tryck för att lägga till varor';
   } else if (left === 0) {
     title.textContent = 'Allt är handlat 🎉';
-    sub.textContent = `${total} ${total === 1 ? 'vara' : 'varor'} avbockade`;
+    sub.textContent = `${many ? list.name + ' · ' : ''}${total} ${total === 1 ? 'vara' : 'varor'} avbockade`;
   } else {
     title.textContent = `${left} ${left === 1 ? 'vara' : 'varor'} kvar att handla`;
-    sub.textContent = `${total - left} av ${total} avbockade`;
+    sub.textContent = `${many ? list.name + ' · ' : ''}${total - left} av ${total} avbockade`;
   }
 }
 
@@ -6588,7 +6926,7 @@ document.getElementById('ingredient-add-btn').addEventListener('click', async ()
   if (error) {
     showToast('Kunde inte lägga till ingredienser 😕');
   } else {
-    showToast(`${rows.length} ingredienser tillagda i inköpslistan 🛒`);
+    showToast(`${rows.length} ingredienser tillagda${groceryListSuffix()} 🛒`);
     closeIngredientPicker();
     closeRecipeDetail();
     switchTab('grocery');
@@ -6633,7 +6971,7 @@ document.getElementById('home-add-ingredients').addEventListener('click', async 
     renderGrocery(true);
     switchTab('grocery');
     const ids = added.map(row => row.id);
-    showUndoToast(`${ids.length} ingredienser tillagda${skipped ? ` (${skipped} fanns redan)` : ''}`, async () => {
+    showUndoToast(`${ids.length} ingredienser tillagda${groceryListSuffix()}${skipped ? ` (${skipped} fanns redan)` : ''}`, async () => {
       const { error: delError } = await db.from('grocery_items').delete().in('id', ids);
       if (delError) throw delError;
       groceryItems = groceryItems.filter(i => !ids.includes(i.id));
@@ -7416,11 +7754,13 @@ document.getElementById('account-signout').addEventListener('click', async () =>
   if (recipesChannel) { recipesChannel.unsubscribe(); recipesChannel = null; }
   if (cookedLogChannel) { cookedLogChannel.unsubscribe(); cookedLogChannel = null; }
   if (freezerChannel) { freezerChannel.unsubscribe(); freezerChannel = null; }
+  if (groceryListsChannel) { groceryListsChannel.unsubscribe(); groceryListsChannel = null; }
   isAppAdmin = false;
   document.getElementById('admin-section').style.display = 'none';
   currentUser = null;
   currentHousehold = null;
   currentGroceryListId = null;
+  groceryLists = [];
   groceryItems = [];
   recipes = [];
   cookedLog = [];
@@ -7486,6 +7826,7 @@ window.addEventListener('popstate', () => {
     { id: 'cooking-modal',       close: closeCookingMode },
     { id: 'detail-menu-overlay', close: closeDetailMenu },
     { id: 'ingredient-modal',    close: closeIngredientPicker },
+    { id: 'grocery-list-modal',  close: closeGroceryListModal },
     { id: 'foodbox-modal',       close: closeFoodboxModal },
     { id: 'freezer-modal',       close: closeFreezerModal },
     { id: 'confirm-product-modal', close: closeConfirmModal },
@@ -7508,6 +7849,7 @@ window.addEventListener('popstate', () => {
 });
 
 // Swipe down to close, on the bottom sheets that have a handle.
+attachSheetDrag('grocery-list-modal', closeGroceryListModal);
 attachSheetDrag('foodbox-modal', closeFoodboxModal);
 attachSheetDrag('freezer-modal', closeFreezerModal);
 attachSheetDrag('confirm-product-modal', closeConfirmModal);
