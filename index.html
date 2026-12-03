@@ -3093,7 +3093,7 @@ function loadZxing() {
 // On every deploy, bump APP_VERSION here AND the "version" field in
 // version.json. When the two don't match, show the banner so users
 // can reload into the new code. Skip-fails silently when offline.
-const APP_VERSION = '2.21.0';
+const APP_VERSION = '2.21.1';
 
 // Show the running version as a small footer in the account menu.
 document.getElementById('account-version').textContent = `Version ${APP_VERSION}`;
@@ -4779,7 +4779,7 @@ function createGroceryElement(item) {
       <span class="delete-reveal-label">Ta bort</span>
     </div>
     <div class="check-circle">${item.checked ? '✓' : ''}</div>
-    <div class="grocery-item-name">${item.name}</div>
+    <div class="grocery-item-name">${escapeHtml(item.name)}</div>
     ${Number(item.qty) > 1 ? `<span class="grocery-qty">×${Number(item.qty)}</span>` : ''}
     <button class="grocery-item-edit" type="button">Ändra</button>
   `;
@@ -5718,8 +5718,8 @@ async function saveRating(recipe, value) {
 // cards (Hem, Recept, Utforska) can't drift apart.
 function recipeThumbHtml(recipe) {
   return recipe.image_url
-    ? `<img class="recipe-card-img" src="${recipe.image_url}" alt="${recipe.name}">`
-    : `<div class="recipe-emoji">${recipe.emoji}</div>`;
+    ? `<img class="recipe-card-img" src="${escapeHtml(recipe.image_url)}" alt="${escapeHtml(recipe.name)}">`
+    : `<div class="recipe-emoji">${escapeHtml(recipe.emoji)}</div>`;
 }
 
 // The card's second line: time · category · rating. Built from whichever
@@ -5727,8 +5727,8 @@ function recipeThumbHtml(recipe) {
 // doesn't end up with a dangling separator.
 function recipeMetaRowHtml(recipe) {
   const parts = [];
-  if (recipe.meta) parts.push(`<span>${recipe.meta}</span>`);
-  if (recipe.tag) parts.push(`<span class="recipe-metarow-tag">${recipe.tag}</span>`);
+  if (recipe.meta) parts.push(`<span>${escapeHtml(recipe.meta)}</span>`);
+  if (recipe.tag) parts.push(`<span class="recipe-metarow-tag">${escapeHtml(recipe.tag)}</span>`);
   const rating = ratingBadgeHtml(recipe);
   if (rating) parts.push(rating);
   if (parts.length === 0) return '';
@@ -5898,7 +5898,7 @@ function renderRecipes() {
       el.innerHTML = `
         ${recipeThumbHtml(recipe)}
         <div class="recipe-info">
-          <div class="recipe-name">${recipe.name}</div>
+          <div class="recipe-name">${escapeHtml(recipe.name)}</div>
           ${recipeMetaRowHtml(recipe)}
         </div>
       `;
@@ -6051,7 +6051,7 @@ function openRecipeDetail(recipe) {
   const heroEl = document.getElementById('detail-emoji');
   const detailModal = document.getElementById('detail-modal');
   if (recipe.image_url) {
-    heroEl.innerHTML = `<img class="detail-hero-img" src="${recipe.image_url}" alt="${recipe.name}">`;
+    heroEl.innerHTML = `<img class="detail-hero-img" src="${escapeHtml(recipe.image_url)}" alt="${escapeHtml(recipe.name)}">`;
     heroEl.style.padding = '0';
     detailModal.classList.add('has-image');
   } else {
@@ -6063,7 +6063,7 @@ function openRecipeDetail(recipe) {
   // Skip the clock entirely when no time was given — an empty ⏱ reads as
   // missing data rather than "not relevant".
   document.getElementById('detail-meta').innerHTML =
-    `${recipe.meta ? `<span>⏱ ${recipe.meta}</span>` : ''}<span>🏷 ${recipe.tag}</span>`;
+    `${recipe.meta ? `<span>⏱ ${escapeHtml(recipe.meta)}</span>` : ''}<span>🏷 ${escapeHtml(recipe.tag)}</span>`;
 
   // ── Rating ──
   // Hidden for other households' public recipes — you can only rate your own.
@@ -6098,17 +6098,17 @@ function openRecipeDetail(recipe) {
   ingDiv.innerHTML = (recipe.ingredients || []).map(i => {
     // Colon line → section heading (no dot)
     if (isHeadingLine(i)) {
-      return `<div class="detail-ingredient-heading">${headingLabel(i)}</div>`;
+      return `<div class="detail-ingredient-heading">${escapeHtml(headingLabel(i))}</div>`;
     }
     // Normal ingredient → orange dot + text
-    return `<div class="detail-ingredient"><div class="detail-ingredient-dot"></div>${i}</div>`;
+    return `<div class="detail-ingredient"><div class="detail-ingredient-dot"></div>${escapeHtml(i)}</div>`;
   }).join('');
   const stepsDiv = document.getElementById('detail-steps');
   stepsDiv.innerHTML = (recipe.steps || []).map((s, i) => `
     <div class="detail-step" data-step="${i}">
       <div class="detail-step-num">${String(i+1).padStart(2,'0')}</div>
       <div class="detail-step-check"></div>
-      <div class="detail-step-text">${s}</div>
+      <div class="detail-step-text">${escapeHtml(s)}</div>
     </div>
   `).join('');
   stepsDiv.querySelectorAll('.detail-step').forEach(el => {
@@ -6131,7 +6131,7 @@ function openRecipeDetail(recipe) {
     el.innerHTML = `
       ${recipeThumbHtml(side)}
       <div class="recipe-info">
-        <div class="recipe-name">${side.name}</div>
+        <div class="recipe-name">${escapeHtml(side.name)}</div>
         ${recipeMetaRowHtml(side)}
       </div>
     `;
@@ -6384,7 +6384,7 @@ function renderIngredientPicker() {
     el.className = 'ing-pick-item' + (ingredientSelection[idx] ? '' : ' deselected');
     el.innerHTML = `
       <div class="ing-pick-check ${ingredientSelection[idx] ? 'active' : ''}">${ingredientSelection[idx] ? '✓' : ''}</div>
-      <span class="ing-pick-name">${ing}</span>
+      <span class="ing-pick-name">${escapeHtml(ing)}</span>
     `;
     el.addEventListener('click', () => {
       ingredientSelection[idx] = !ingredientSelection[idx];
@@ -6562,7 +6562,7 @@ function openEditModal(recipe) {
   if (recipe.image_url) {
     switchPickerTab('photo');
     const area = document.getElementById('photo-upload-area');
-    area.innerHTML = `<img src="${recipe.image_url}" alt="preview">`;
+    area.innerHTML = `<img src="${escapeHtml(recipe.image_url)}" alt="preview">`;
     area.classList.add('has-image');
     document.getElementById('recipe-image-input').value = '';
   } else {
@@ -6723,12 +6723,12 @@ async function openCookingMode(recipe) {
   ingList.innerHTML = (recipe.ingredients || []).map((ing, i) => {
     // Colon line → section heading (not a tickable ingredient)
     if (isHeadingLine(ing)) {
-      return `<div class="cooking-ingredient-heading">${headingLabel(ing)}</div>`;
+      return `<div class="cooking-ingredient-heading">${escapeHtml(headingLabel(ing))}</div>`;
     }
     return `
     <div class="cooking-ingredient-item" data-idx="${i}">
       <div class="cooking-ing-check"></div>
-      <span>${ing}</span>
+      <span>${escapeHtml(ing)}</span>
     </div>`;
   }).join('');
   ingList.querySelectorAll('.cooking-ingredient-item').forEach(el => {
@@ -7123,9 +7123,9 @@ async function loadHouseholdMembers() {
     const el = document.createElement('div');
     el.className = 'member-row';
     el.innerHTML = `
-      <div class="member-avatar">${avatar}</div>
+      <div class="member-avatar">${escapeHtml(avatar)}</div>
       <div>
-        <div class="member-name">${name}${isYou ? '<span class="member-you">(du)</span>' : ''}</div>
+        <div class="member-name">${escapeHtml(name)}${isYou ? '<span class="member-you">(du)</span>' : ''}</div>
         <div class="member-role">${roleLabel}</div>
       </div>`;
     list.appendChild(el);
