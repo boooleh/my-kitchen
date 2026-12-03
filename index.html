@@ -73,6 +73,22 @@
     outline-offset: 2px;
     border-radius: 4px;
   }
+  /* ── TAP AREAS ──
+     Small round buttons keep their look, but get an invisible 44px hit area
+     (the minimum comfortable size for a thumb). Buttons that already do this
+     themselves (.search-close, .recipe-plan-btn, .account-close's position)
+     are left alone. */
+  .qty-btn, .header-avatar, .detail-menu-btn, .detail-back,
+  .cooking-close, .sides-chip button { position: relative; }
+  .qty-btn::after, .header-avatar::after, .detail-menu-btn::after,
+  .detail-back::after, .cooking-close::after, .account-close::after,
+  .sides-chip button::after {
+    content: '';
+    position: absolute;
+    top: 50%; left: 50%;
+    width: 44px; height: 44px;
+    transform: translate(-50%, -50%);
+  }
   /* Inputs already change background on focus; give them the ring too. */
   input:focus-visible, textarea:focus-visible {
     outline: 2.5px solid var(--orange);
@@ -159,7 +175,7 @@
     border-radius: 12px;
     background: transparent;
     font-family: 'Plus Jakarta Sans', sans-serif;
-    font-size: 0.68rem;
+    font-size: 0.75rem;
     font-weight: 600;
     color: var(--gray-4);
     cursor: pointer;
@@ -256,7 +272,7 @@
   /* ── SECTION LABEL ── */
   .section-label {
     font-family: 'Raleway', sans-serif;
-    font-size: 0.68rem;
+    font-size: 0.75rem;
     font-weight: 700;
     letter-spacing: 0.12em;
     text-transform: uppercase;
@@ -1008,7 +1024,7 @@
 
   .foodbox-badge {
     flex-shrink: 0;
-    font-size: 0.65rem;
+    font-size: 0.72rem;
     font-weight: 600;
     padding: 4px 10px;
     border-radius: 100px;
@@ -1182,7 +1198,7 @@
   }
   .rating-row-label {
     font-family: 'Raleway', sans-serif;
-    font-size: 0.65rem;
+    font-size: 0.72rem;
     font-weight: 700;
     letter-spacing: 0.14em;
     text-transform: uppercase;
@@ -1638,7 +1654,7 @@
   }
   .detail-section-title {
     font-family: 'Raleway', sans-serif;
-    font-size: 0.68rem;
+    font-size: 0.75rem;
     font-weight: 700;
     letter-spacing: 0.12em;
     text-transform: uppercase;
@@ -1873,7 +1889,7 @@
     border: none;
     text-align: left;
     font-family: 'Raleway', sans-serif;
-    font-size: 0.65rem;
+    font-size: 0.72rem;
     font-weight: 700;
     letter-spacing: 0.14em;
     text-transform: uppercase;
@@ -2466,7 +2482,7 @@
     <input class="auth-input" id="auth-email" type="email" placeholder="E-postadress" autocomplete="email" />
     <div style="position:relative; width:100%;">
       <input class="auth-input" id="auth-password" type="password" placeholder="Lösenord" autocomplete="current-password" style="width:100%; padding-right:48px;" />
-      <button id="toggle-password" type="button" style="position:absolute; right:14px; top:50%; transform:translateY(-50%); background:none; border:none; cursor:pointer; color:var(--gray-3); padding:4px; display:flex; align-items:center;">
+      <button id="toggle-password" type="button" aria-label="Visa eller dölj lösenord" style="position:absolute; right:14px; top:50%; transform:translateY(-50%); background:none; border:none; cursor:pointer; color:var(--gray-3); padding:4px; display:flex; align-items:center;">
         <svg id="eye-icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
           <circle cx="12" cy="12" r="3"/>
@@ -2665,7 +2681,7 @@
       <form class="grocery-add" autocomplete="off" onsubmit="return false;">
         <input class="grocery-input" id="grocery-input" type="text" autocomplete="new-password" autocorrect="off" autocapitalize="sentences" enterkeyhint="done" placeholder="Lägg till en vara..." />
         <button class="scan-btn" id="grocery-scan-btn" type="button" aria-label="Skanna streckkod">📷</button>
-        <button class="add-btn" id="grocery-add-btn" type="button">+</button>
+        <button class="add-btn" id="grocery-add-btn" type="button" aria-label="Lägg till vara">+</button>
       </form>
       <div class="section-label" id="grocery-section-label">Varor</div>
       <div class="grocery-list" id="grocery-list"></div>
@@ -2944,7 +2960,7 @@
       <span class="cooking-emoji" id="cooking-emoji"></span>
       <span class="cooking-recipe-name" id="cooking-name"></span>
     </div>
-    <button class="cooking-close" id="cooking-close">✕</button>
+    <button class="cooking-close" id="cooking-close" type="button" aria-label="Stäng matlagningsläge">✕</button>
   </div>
   <div class="cooking-progress">
     <div class="cooking-progress-fill" id="cooking-progress-fill"></div>
@@ -3093,7 +3109,7 @@ function loadZxing() {
 // On every deploy, bump APP_VERSION here AND the "version" field in
 // version.json. When the two don't match, show the banner so users
 // can reload into the new code. Skip-fails silently when offline.
-const APP_VERSION = '2.21.1';
+const APP_VERSION = '2.21.2';
 
 // Show the running version as a small footer in the account menu.
 document.getElementById('account-version').textContent = `Version ${APP_VERSION}`;
@@ -5795,7 +5811,7 @@ function renderHome() {
         <div class="recipe-name">${escapeHtml(recipe.name)}</div>
         ${recipeMetaRowHtml(recipe)}
       </div>
-      <button class="recipe-plan-btn active" title="Markera som lagad">✓</button>
+      <button class="recipe-plan-btn active" title="Markera som lagad" aria-label="Markera som lagad">✓</button>
     `;
     // Same rule as everywhere: right = move on (cooked → a food box),
     // left = remove from the week. The ✓ button does the same as swipe right.
