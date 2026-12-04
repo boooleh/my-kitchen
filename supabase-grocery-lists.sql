@@ -3,6 +3,21 @@
 -- Kör hela filen i Supabase SQL Editor. Säker att köra flera gånger.
 -- ============================================================
 
+-- 0. STÄDNING (kördes 2026-12-04 innan steg 2 gick att skapa)
+--    Gamla racebuggen hade gett ett hushåll 22 listor. Tomma dubbletter av
+--    "Inköpslista" togs bort (hushållets äldsta lista behålls alltid) och en
+--    lista utan namn fick namnet "Inköpslista". Inga varor försvann.
+DELETE FROM grocery_lists gl
+WHERE gl.name = 'Inköpslista'
+  AND NOT EXISTS (SELECT 1 FROM grocery_items gi WHERE gi.grocery_list_id = gl.id)
+  AND gl.id <> (
+    SELECT g2.id FROM grocery_lists g2
+    WHERE g2.household_id = gl.household_id
+    ORDER BY g2.created_at ASC
+    LIMIT 1
+  );
+UPDATE grocery_lists SET name = 'Inköpslista' WHERE name IS NULL;
+
 -- 1. Ta bort spärren "en lista per hushåll".
 --    (Den lades till i supabase-fix-duplicate-lists.sql när två telefoner
 --    råkade skapa varsin lista.)
