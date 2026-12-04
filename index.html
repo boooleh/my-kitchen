@@ -182,7 +182,10 @@
     transition: all 0.2s var(--ease-out);
     white-space: nowrap;
   }
-  .nav-btn-icon { font-size: 1.3rem; line-height: 1; }
+  .nav-btn-icon { font-size: 1.3rem; line-height: 1; display: flex; }
+  /* The nav icons are inline SVG drawn with currentColor, so they follow the
+     label: grey normally, orange when the tab is active. */
+  .nav-btn-icon svg { width: 24px; height: 24px; display: block; }
   .nav-btn.active {
     color: var(--orange);
   }
@@ -2711,10 +2714,10 @@
 
   <!-- NAV -->
   <div class="nav">
-    <button class="nav-btn" data-tab="home"><span class="nav-btn-icon">🏠</span>Hem</button>
-    <button class="nav-btn" data-tab="grocery"><span class="nav-btn-icon">🛒</span>Inköp</button>
-    <button class="nav-btn" data-tab="recipes"><span class="nav-btn-icon">📖</span>Recept</button>
-    <button class="nav-btn" data-tab="foodboxes"><span class="nav-btn-icon">🍱</span>Matlådor</button>
+    <button class="nav-btn" data-tab="home"><span class="nav-btn-icon"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M12.391 4.262C12.2951 4.16429 12.1801 4.08732 12.0533 4.03586C11.9264 3.98439 11.7903 3.95953 11.6534 3.96281C11.5165 3.96609 11.3818 3.99745 11.2575 4.05493C11.1333 4.11242 11.0221 4.19481 10.931 4.297L4.754 11.216C4.5904 11.3993 4.49999 11.6363 4.5 11.882V19.5C4.5 19.7652 4.60536 20.0196 4.79289 20.2071C4.98043 20.3946 5.23478 20.5 5.5 20.5H8.5C8.76522 20.5 9.01957 20.3946 9.20711 20.2071C9.39464 20.0196 9.5 19.7652 9.5 19.5V16C9.5 15.7348 9.60536 15.4804 9.79289 15.2929C9.98043 15.1054 10.2348 15 10.5 15H13.5C13.7652 15 14.0196 15.1054 14.2071 15.2929C14.3946 15.4804 14.5 15.7348 14.5 16V19.5C14.5 19.7652 14.6054 20.0196 14.7929 20.2071C14.9804 20.3946 15.2348 20.5 15.5 20.5H18.5C18.7652 20.5 19.0196 20.3946 19.2071 20.2071C19.3946 20.0196 19.5 19.7652 19.5 19.5V11.909C19.4997 11.6471 19.3966 11.3957 19.213 11.209L12.391 4.262Z" stroke-width="1.5" stroke="currentColor"/></svg></span>Hem</button>
+    <button class="nav-btn" data-tab="grocery"><span class="nav-btn-icon"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M2 2H3.30616C3.55218 2 3.67519 2 3.77418 2.04524C3.86142 2.08511 3.93535 2.14922 3.98715 2.22995C4.04593 2.32154 4.06333 2.44332 4.09812 2.68686L4.57143 6M4.57143 6L5.62332 13.7314C5.75681 14.7125 5.82355 15.2031 6.0581 15.5723C6.26478 15.8977 6.56108 16.1564 6.91135 16.3174C7.30886 16.5 7.80394 16.5 8.79411 16.5H17.352C18.2945 16.5 18.7658 16.5 19.151 16.3304C19.4905 16.1809 19.7818 15.9398 19.9923 15.6342C20.2309 15.2876 20.3191 14.8247 20.4955 13.8988L21.8191 6.94969C21.8812 6.62381 21.9122 6.46087 21.8672 6.3335C21.8278 6.22177 21.7499 6.12768 21.6475 6.06802C21.5308 6 21.365 6 21.0332 6H4.57143ZM10 21C10 21.5523 9.55228 22 9 22C8.44772 22 8 21.5523 8 21C8 20.4477 8.44772 20 9 20C9.55228 20 10 20.4477 10 21ZM18 21C18 21.5523 17.5523 22 17 22C16.4477 22 16 21.5523 16 21C16 20.4477 16.4477 20 17 20C17.5523 20 18 20.4477 18 21Z" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor"/></svg></span>Inköp</button>
+    <button class="nav-btn" data-tab="recipes"><span class="nav-btn-icon"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M12 20C12 20 13.5 19 17 19C20.5 19 22 20 22 20V6C22 6 20.5 4 17 4C13.5 4 12 6 12 6C12 6 10.5 4 7 4C3.5 4 2 6 2 6V20C2 20 3.5 19 7 19C10.5 19 12 20 12 20ZM12 6V20" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor"/></svg></span>Recept</button>
+    <button class="nav-btn" data-tab="foodboxes"><span class="nav-btn-icon"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M17.625 0.75H6.375C5.77847 0.75067 5.20656 0.987938 4.78475 1.40975C4.36294 1.83156 4.12567 2.40347 4.125 3V21.75C4.12545 22.1477 4.28363 22.529 4.56483 22.8102C4.84604 23.0914 5.22731 23.2496 5.625 23.25H18.375C18.7727 23.2496 19.154 23.0914 19.4352 22.8102C19.7164 22.529 19.8746 22.1477 19.875 21.75V3C19.8743 2.40347 19.6371 1.83156 19.2153 1.40975C18.7934 0.987938 18.2215 0.75067 17.625 0.75ZM18.375 21.75H5.625V11.25H18.375V21.75ZM18.375 9.75H5.625V3C5.62525 2.80116 5.70435 2.61054 5.84494 2.46994C5.98554 2.32935 6.17616 2.25025 6.375 2.25H17.625C17.8238 2.25025 18.0145 2.32935 18.1551 2.46994C18.2957 2.61054 18.3748 2.80116 18.375 3V9.75Z" fill="currentColor"/><path d="M6.75 13.125H8.25V17.625H6.75V13.125ZM6.75 4.875H8.25V7.875H6.75V4.875Z" fill="currentColor"/></svg></span>Matlådor</button>
   </div>
 
   <!-- HOME SCREEN -->
@@ -3257,7 +3260,7 @@ function loadZxing() {
 // On every deploy, bump APP_VERSION here AND the "version" field in
 // version.json. When the two don't match, show the banner so users
 // can reload into the new code. Skip-fails silently when offline.
-const APP_VERSION = '2.24.1';
+const APP_VERSION = '2.25.0';
 
 // Show the running version as a small footer in the account menu.
 document.getElementById('account-version').textContent = `Version ${APP_VERSION}`;
