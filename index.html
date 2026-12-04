@@ -1674,6 +1674,22 @@
     transition: background 0.12s;
   }
   .detail-menu-item:hover { background: var(--gray-1); }
+  /* Visible way out of the sheet, so you don't have to know to tap outside it. */
+  .detail-menu-cancel {
+    display: block;
+    width: calc(100% - 32px);
+    margin: 8px 16px 0;
+    padding: 14px;
+    background: var(--white);
+    border: 1px solid var(--gray-2);
+    border-radius: var(--radius-md);
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--navy);
+    cursor: pointer;
+  }
+  .detail-menu-cancel:active { background: var(--gray-1); }
   .detail-menu-danger { color: #e53935; }
 
   .detail-hero {
@@ -3131,6 +3147,7 @@
          reach anyway. -->
     <button class="detail-menu-item" id="detail-admin-unpublish-btn">🛡 Avpublicera</button>
     <button class="detail-menu-item detail-menu-danger" id="detail-admin-delete-btn">🛡 Ta bort som admin</button>
+    <button class="detail-menu-cancel" id="detail-menu-cancel" type="button">Avbryt</button>
   </div>
 </div>
 
@@ -3300,7 +3317,7 @@ function loadZxing() {
 // On every deploy, bump APP_VERSION here AND the "version" field in
 // version.json. When the two don't match, show the banner so users
 // can reload into the new code. Skip-fails silently when offline.
-const APP_VERSION = '2.26.1';
+const APP_VERSION = '2.26.2';
 
 // Show the running version as a small footer in the account menu.
 document.getElementById('account-version').textContent = `Version ${APP_VERSION}`;
@@ -6753,6 +6770,7 @@ function closeDetailMenu() {
 }
 
 document.getElementById('detail-menu-btn').addEventListener('click', openDetailMenu);
+document.getElementById('detail-menu-cancel').addEventListener('click', closeDetailMenu);
 document.getElementById('detail-menu-overlay').addEventListener('click', e => {
   if (e.target === document.getElementById('detail-menu-overlay')) closeDetailMenu();
 });
