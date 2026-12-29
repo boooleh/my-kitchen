@@ -787,9 +787,9 @@
     margin-bottom: 4px;
   }
   .recipes-sub { font-size: 0.82rem; color: var(--sub); }
-  #recipe-count { display: none; }
-  #screen-recipes .recipes-header { align-items: center; }
-  #screen-recipes .recipes-title { margin-bottom: 0; }
+  #recipe-count, #home-count { display: none; }
+  #screen-recipes .recipes-header, #screen-home .recipes-header { align-items: center; }
+  #screen-recipes .recipes-title, #screen-home .recipes-title { margin-bottom: 0; }
 
   /* ── RECIPE TOOLBAR (search + filters in one row) ──
      The row is a positioning context. The chips sit in normal flow; the
@@ -993,6 +993,23 @@
   }
   .card-fav-btn svg { width: 22px; height: 22px; fill: none; stroke: #c3ada5; stroke-width: 1.8; stroke-linejoin: round; }
   .card-fav-btn[aria-pressed="true"] svg { fill: var(--orange); stroke: var(--orange); }
+  /* "Lagat" on a planned card on Hem. 36px pill, 44px tap area. */
+  .recipe-done-btn {
+    flex-shrink: 0;
+    position: relative;
+    height: 36px;
+    padding: 0 14px;
+    border: 1.5px solid var(--orange);
+    border-radius: 100px;
+    background: var(--white);
+    color: var(--orange);
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-size: 0.75rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .recipe-done-btn::after { content: ''; position: absolute; inset: -4px; }
+
   /* The plan button used to be a full-height column with a hairline down its
      left edge, which made one card look like two cards fused together. It's a
      self-contained round button now — still 36px visually, but the padding
@@ -1137,9 +1154,9 @@
     width: calc(100% - 48px);
     margin: 0 24px 16px;
     padding: 12px 14px;
-    background: var(--warn-bg);
-    border: 1px solid var(--warn-border);
-    border-radius: var(--radius-md);
+    background: #fff2c7;
+    border: 1px solid #e8b93a;
+    border-radius: 14px;
     cursor: pointer;
     text-align: left;
     font-family: 'Plus Jakarta Sans', sans-serif;
@@ -1148,7 +1165,8 @@
     color: var(--warn-text);
   }
   .freezer-banner.show { display: flex; }
-  .freezer-banner-icon { font-size: 1.2rem; flex-shrink: 0; }
+  .freezer-banner-icon { width: 20px; height: 20px; flex-shrink: 0; }
+  .freezer-banner-chevron { font-size: 1.2rem; font-weight: 400; flex-shrink: 0; }
   .freezer-banner-text { flex: 1; }
   .freezer-banner.expired { background: var(--danger-bg); border-color: var(--danger-border); color: var(--danger-text); }
 
@@ -1180,37 +1198,21 @@
   .home-grocery-card {
     display: flex;
     align-items: center;
-    gap: 14px;
+    gap: 10px;
     width: calc(100% - 48px);
-    margin: 0 24px 24px;
-    padding: 15px;
+    min-height: 48px;
+    margin: 16px 24px 0;
+    padding: 0 16px;
     background: var(--white);
-    border: 1px solid var(--card-border);
-    border-radius: var(--radius-md);
+    border: 1px solid #ecd8cf;
+    border-radius: 14px;
     cursor: pointer;
     text-align: left;
     font-family: 'Plus Jakarta Sans', sans-serif;
-    transition: transform 0.2s var(--ease-spring), box-shadow 0.2s;
   }
-  .home-grocery-card:hover { transform: scale(1.02); box-shadow: 0 8px 24px rgba(0,0,0,0.08); }
-  .home-grocery-icon {
-    width: 44px; height: 44px;
-    border-radius: var(--radius-sm);
-    background: var(--white);
-    display: flex; align-items: center; justify-content: center;
-    font-size: 1.35rem;
-    flex-shrink: 0;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.06);
-  }
-  .home-grocery-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-  .home-grocery-title {
-    font-family: 'Raleway', sans-serif;
-    font-weight: 700;
-    font-size: 0.95rem;
-    color: var(--navy);
-  }
-  .home-grocery-sub { font-size: 0.78rem; color: var(--gray-4); }
-  .home-grocery-chevron { color: var(--gray-4); font-size: 1.4rem; flex-shrink: 0; }
+  .home-grocery-title { flex: 1; min-width: 0; font-weight: 700; font-size: 0.85rem; color: var(--navy); }
+  .home-grocery-title em { font-style: normal; font-size: 1.05rem; color: var(--orange); margin-right: 4px; }
+  .home-grocery-chevron { color: var(--gray-4); font-size: 1.2rem; flex-shrink: 0; }
 
   /* ── RATINGS ── */
   /* Sits at the end of the card's meta line. It used to float loose in the
@@ -2802,31 +2804,27 @@
       <!-- Shown only when something in the freezer is about to go bad or is
            already past its date. Tapping opens the Matlådor tab at the freezer list. -->
       <button class="freezer-banner" id="freezer-banner" type="button">
-        <span class="freezer-banner-icon">❄️</span>
+        <svg class="freezer-banner-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M17.625 0.75H6.375C5.77847 0.75067 5.20656 0.987938 4.78475 1.40975C4.36294 1.83156 4.12567 2.40347 4.125 3V21.75C4.12545 22.1477 4.28363 22.529 4.56483 22.8102C4.84604 23.0914 5.22731 23.2496 5.625 23.25H18.375C18.7727 23.2496 19.154 23.0914 19.4352 22.8102C19.7164 22.529 19.8746 22.1477 19.875 21.75V3C19.8743 2.40347 19.6371 1.83156 19.2153 1.40975C18.7934 0.987938 18.2215 0.75067 17.625 0.75ZM18.375 21.75H5.625V11.25H18.375V21.75ZM18.375 9.75H5.625V3C5.62525 2.80116 5.70435 2.61054 5.84494 2.46994C5.98554 2.32935 6.17616 2.25025 6.375 2.25H17.625C17.8238 2.25025 18.0145 2.32935 18.1551 2.46994C18.2957 2.61054 18.3748 2.80116 18.375 3V9.75Z" fill="currentColor"/><path d="M6.75 13.125H8.25V17.625H6.75V13.125ZM6.75 4.875H8.25V7.875H6.75V4.875Z" fill="currentColor"/></svg>
         <span class="freezer-banner-text" id="freezer-banner-text"></span>
+        <span class="freezer-banner-chevron" aria-hidden="true">›</span>
       </button>
-      <!-- Grocery snapshot: gives Home something useful even in a week with
-           nothing planned, and doubles as a shortcut into Inköp. -->
-      <button class="home-grocery-card" id="home-grocery-card">
-        <span class="home-grocery-icon">🛒</span>
-        <span class="home-grocery-text">
-          <span class="home-grocery-title" id="home-grocery-title">Inköpslistan är tom</span>
-          <span class="home-grocery-sub" id="home-grocery-sub">Inget kvar att handla</span>
-        </span>
-        <span class="home-grocery-chevron">›</span>
-      </button>
-
-      <div class="section-label">Planerat</div>
+      <div class="section-label" id="home-planned-label">Planerat</div>
       <div class="skeleton-list" aria-hidden="true"><div class="skeleton-row"></div><div class="skeleton-row"></div></div>
       <div class="gesture-tip" id="tip-home" data-tip="home"><span class="gesture-tip-text"></span><button class="gesture-tip-close" type="button" aria-label="Stäng tips"><svg class="icon-tip-close" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg></button></div>
       <div class="recipe-list" id="home-list"></div>
       <button class="home-plan-action" id="home-add-ingredients" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2 3h3l2.6 12.2a1.5 1.5 0 001.5 1.2h8.6a1.5 1.5 0 001.5-1.1L21 8H6"/></svg>Lägg ingredienserna i inköpslistan</button>
       <div class="list-empty" id="home-empty">
         <div class="list-empty-icon">🗓️</div>
-        <div class="list-empty-title">Inget planerat än</div>
-        <div class="list-empty-sub">Gå till Recept och svep höger på det ni ska laga härnäst</div>
-        <button class="list-empty-btn" id="home-go-recipes">Bläddra recept</button>
+        <div class="list-empty-title">Vad ska ni äta i veckan?</div>
+        <div class="list-empty-sub">Inget är planerat än.</div>
+        <button class="list-empty-btn" id="home-go-recipes">Planera ett recept</button>
       </div>
+      <!-- Slim shortcut into Inköp. Hidden while the list is empty. -->
+      <button class="home-grocery-card" id="home-grocery-card" type="button">
+        <span class="home-grocery-icon">🛒</span>
+        <span class="home-grocery-title" id="home-grocery-title"></span>
+        <span class="home-grocery-chevron" aria-hidden="true">›</span>
+      </button>
     </div>
   </div>
 
@@ -3337,7 +3335,7 @@ function loadZxing() {
 // On every deploy, bump APP_VERSION here AND the "version" field in
 // version.json. When the two don't match, show the banner so users
 // can reload into the new code. Skip-fails silently when offline.
-const APP_VERSION = '2.29.0';
+const APP_VERSION = '2.30.0';
 
 // Show the running version as a small footer in the account menu.
 document.getElementById('account-version').textContent = `Version ${APP_VERSION}`;
@@ -6426,6 +6424,7 @@ function renderHome() {
   renderFreezer();
   list.innerHTML = '';
   empty.style.display = planned.length === 0 ? 'block' : 'none';
+  document.getElementById('home-planned-label').style.display = planned.length === 0 ? 'none' : '';
   document.getElementById('home-add-ingredients').style.display = planned.length === 0 ? 'none' : 'flex';
   planned.forEach(recipe => {
     const el = document.createElement('div');
@@ -6438,16 +6437,16 @@ function renderHome() {
         <div class="recipe-name">${escapeHtml(recipe.name)}</div>
         ${recipeMetaRowHtml(recipe)}
       </div>
-      <button class="recipe-plan-btn active" title="Markera som lagad" aria-label="Markera som lagad">✓</button>
+      <button class="recipe-done-btn" type="button" aria-label="Markera som lagat">Lagat</button>
     `;
     // Same rule as everywhere: right = move on (cooked → a food box),
-    // left = remove from the week. The ✓ button does the same as swipe right.
+    // left = remove from the week. The Lagat button does the same as swipe right.
     attachSwipe(el, {
       onTap: () => openRecipeDetail(recipe),
       onLeft: () => togglePlanned(recipe, { withUndo: true }),
       onRight: () => togglePlanned(recipe, { cooked: true })
     });
-    el.querySelector('.recipe-plan-btn').addEventListener('click', () => {
+    el.querySelector('.recipe-done-btn').addEventListener('click', () => {
       togglePlanned(recipe, { cooked: true });
     });
     list.appendChild(el);
@@ -6457,24 +6456,18 @@ function renderHome() {
 // Grocery snapshot on Home. Called from renderHome() and from renderGrocery(),
 // so it stays accurate whichever tab you're on when the list changes.
 function renderHomeGrocery() {
+  const card = document.getElementById('home-grocery-card');
   const title = document.getElementById('home-grocery-title');
-  const sub = document.getElementById('home-grocery-sub');
   const total = groceryItems.length;
   const left = groceryItems.filter(i => !i.checked).length;
 
-  // With several lists the card follows the one selected in Inköp, and says which.
+  // With several lists the strip follows the one selected in Inköp, and says which.
   const list = currentGroceryList();
-  const many = groceryLists.length > 1 && list;
-  if (total === 0) {
-    title.textContent = many ? `${list.name} är tom` : 'Inköpslistan är tom';
-    sub.textContent = 'Tryck för att lägga till varor';
-  } else if (left === 0) {
-    title.textContent = 'Allt är handlat 🎉';
-    sub.textContent = `${many ? list.name + ' · ' : ''}${total} ${total === 1 ? 'vara' : 'varor'} avbockade`;
-  } else {
-    title.textContent = `${left} ${left === 1 ? 'vara' : 'varor'} kvar att handla`;
-    sub.textContent = `${many ? list.name + ' · ' : ''}${total - left} av ${total} avbockade`;
-  }
+  const suffix = groceryLists.length > 1 && list ? ` · ${escapeHtml(list.name)}` : '';
+  card.style.display = total === 0 ? 'none' : 'flex';
+  title.innerHTML = left === 0
+    ? `Allt är handlat 🎉${suffix}`
+    : `<em>${left}</em> ${left === 1 ? 'vara' : 'varor'} att handla${suffix}`;
 }
 
 // Food box list on Home. The badge counts up "Dag 1 av 6" ... so the
