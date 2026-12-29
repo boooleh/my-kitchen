@@ -2713,6 +2713,22 @@
   .foodbox-empty { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 20px 24px; text-align: center; font-size: 0.85rem; color: var(--gray-4); }
   .foodbox-empty[hidden], body.is-loading .foodbox-empty { display: none; }
   .foodbox-empty button { margin-top: 12px; min-height: 44px; padding: 0 20px; border: 1.5px solid var(--orange); border-radius: 14px; background: var(--white); cursor: pointer; font: inherit; font-weight: 700; color: var(--orange); }
+
+  /* ── v2.33.0: loading placeholders shaped like the new cards ── */
+  .skeleton-list { padding: 0 24px; }
+  .skeleton-row, .skeleton-row.slim { position: relative; flex-shrink: 0; height: 96px; border-radius: 22px; background: var(--white); box-shadow: 0 3px 14px rgba(140,80,55,.11); animation: none; }
+  .skeleton-row::before,
+  .skeleton-row::after { content: ''; position: absolute; animation: skeleton-pulse 1.4s ease-in-out infinite; }
+  /* the picture */
+  .skeleton-row::before { left: 12px; top: 12px; width: 72px; height: 72px; border-radius: 18px; background: #ffe9df; }
+  /* two lines of text */
+  .skeleton-row::after { left: 98px; top: 30px; width: 50%; height: 36px; background: linear-gradient(#ffe9df 0 0) top left / 100% 13px no-repeat, linear-gradient(#ffe9df 0 0) bottom left / 60% 10px no-repeat; }
+  /* shopping list rows: a round check circle and one line */
+  .skeleton-row.slim { height: 52px; border-radius: 18px; }
+  .skeleton-row.slim::before { left: 14px; top: 13px; width: 26px; height: 26px; border-radius: 50%; }
+  .skeleton-row.slim::after { left: 54px; top: 20px; height: 12px; width: 45%; background: #ffe9df; }
+  @keyframes skeleton-pulse { 50% { opacity: .45; } }
+  @media (prefers-reduced-motion: reduce) { .skeleton-row::before, .skeleton-row::after { animation: none; } }
 </style>
 </head>
 <body>
@@ -3389,7 +3405,7 @@ function loadZxing() {
 // On every deploy, bump APP_VERSION here AND the "version" field in
 // version.json. When the two don't match, show the banner so users
 // can reload into the new code. Skip-fails silently when offline.
-const APP_VERSION = '2.32.0';
+const APP_VERSION = '2.33.0';
 
 // Show the running version as a small footer in the account menu.
 document.getElementById('account-version').textContent = `Version ${APP_VERSION}`;
