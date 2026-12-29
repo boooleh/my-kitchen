@@ -93,9 +93,9 @@
      (the minimum comfortable size for a thumb). Buttons that already do this
      themselves (.search-close, .recipe-plan-btn, .account-close's position)
      are left alone. */
-  .qty-btn, .header-avatar, .detail-menu-btn, .detail-back,
+  .qty-btn, .header-avatar, .detail-menu-btn, .detail-back, .detail-fav-btn,
   .cooking-close, .sides-chip button { position: relative; }
-  .qty-btn::after, .header-avatar::after, .detail-menu-btn::after,
+  .qty-btn::after, .header-avatar::after, .detail-menu-btn::after, .detail-fav-btn::after,
   .detail-back::after, .cooking-close::after, .account-close::after,
   .sides-chip button::after {
     content: '';
@@ -1452,7 +1452,8 @@
     background: transparent;
   }
   .detail-modal.has-image .detail-back,
-  .detail-modal.has-image .detail-menu-btn {
+  .detail-modal.has-image .detail-menu-btn,
+  .detail-modal.has-image .detail-fav-btn {
     background: rgba(255,255,255,0.82);
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
@@ -1519,7 +1520,8 @@
      baseline instead of centred in the circle. They're drawn as SVG now:
      identical everywhere, and optically centred. */
   .detail-back,
-  .detail-menu-btn {
+  .detail-menu-btn,
+  .detail-fav-btn {
     background: var(--gray-1);
     border: none;
     border-radius: 50%;
@@ -1532,6 +1534,9 @@
   }
   .detail-back:hover,
   .detail-menu-btn:hover { background: var(--gray-2); }
+  .detail-actions { display: flex; gap: 8px; margin-left: auto; }
+  .icon-fav { width: 20px; height: 20px; fill: none; stroke: var(--black); stroke-width: 2; stroke-linejoin: round; }
+  .detail-fav-btn[aria-pressed="true"] .icon-fav { fill: var(--orange); stroke: var(--orange); }
 
   /* The arrow is a stroked outline; the dots are solid shapes. Hence one uses
      stroke and the other fill — setting both on one rule would give the dots
@@ -2897,12 +2902,12 @@
       <div class="recipe-toolbar" id="recipe-toolbar">
         <button class="toolbar-search-btn" id="search-toggle" aria-label="Sök recept">🔍</button>
         <div class="recipe-filters" id="recipe-filters">
-          <button class="filter-chip active" data-filter="all">Alla</button>
-          <button class="filter-chip" data-filter="favourite">Favoriter 😍</button>
+          <button class="filter-chip active" data-filter="all">Mina</button>
+          <button class="filter-chip" data-filter="explore">Utforska 🌍</button>
+          <button class="filter-chip" data-filter="favourite">Favoriter ❤️</button>
           <button class="filter-chip" data-filter="quick">Snabbt ⚡</button>
           <button class="filter-chip" data-filter="family">Familj 💛</button>
           <button class="filter-chip" data-filter="veggie">Veggo 🌱</button>
-          <button class="filter-chip" data-filter="explore">Utforska 🌍</button>
         </div>
         <form class="recipe-search" id="recipe-search-form" autocomplete="off" onsubmit="return false;">
           <span>🔍</span>
@@ -3104,9 +3109,14 @@
     <button class="detail-back" id="detail-back" type="button" aria-label="Tillbaka">
       <svg class="icon-back" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
     </button>
-    <button class="detail-menu-btn" id="detail-menu-btn" type="button" aria-label="Fler val">
-      <svg class="icon-more" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg>
-    </button>
+    <div class="detail-actions">
+      <button class="detail-fav-btn" id="detail-fav-btn" type="button" aria-label="Spara som favorit" aria-pressed="false">
+        <svg class="icon-fav" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5C7 16.5 3 13.2 3 8.9C3 6.2 5.1 4 7.7 4C9.5 4 11.1 5 12 6.5C12.9 5 14.5 4 16.3 4C18.9 4 21 6.2 21 8.9C21 13.2 17 16.5 12 20.5Z"/></svg>
+      </button>
+      <button class="detail-menu-btn" id="detail-menu-btn" type="button" aria-label="Fler val">
+        <svg class="icon-more" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg>
+      </button>
+    </div>
   </div>
   <div class="detail-scroll">
     <div class="detail-hero" id="detail-emoji"></div>
@@ -3319,7 +3329,7 @@ function loadZxing() {
 // On every deploy, bump APP_VERSION here AND the "version" field in
 // version.json. When the two don't match, show the banner so users
 // can reload into the new code. Skip-fails silently when offline.
-const APP_VERSION = '2.26.3';
+const APP_VERSION = '2.27.0';
 
 // Show the running version as a small footer in the account menu.
 document.getElementById('account-version').textContent = `Version ${APP_VERSION}`;
@@ -4913,7 +4923,7 @@ function cookedDateLabel(dateStr) {
 // ── RATINGS ──
 // 1 = 😕 inte igen, 2 = 🙂 helt ok, 3 = 😍 favorit.
 const RATING_FACES = { 1: '😕', 2: '🙂', 3: '😍' };
-const RATING_LABELS = { 1: 'Inte igen', 2: 'Helt ok', 3: 'Favorit' };
+const RATING_LABELS = { 1: 'Inte igen', 2: 'Helt ok', 3: 'Jättegod' };
 
 // The average is rounded to the nearest whole face for display, but the raw
 // value is kept too so "Favoriter" can use a threshold rather than exact 3s.
@@ -4945,6 +4955,9 @@ function mapRecipe(row) {
     created_by: row.created_by,
     is_public: row.is_public || false,
     planned: row.planned || false,
+    // Stays undefined until supabase-favourites.sql has run — the heart is
+    // hidden then, and "Favoriter" falls back to the ratings.
+    is_favourite: row.is_favourite,
     image_url: row.image_url || null,
     ratings: ratings.map(r => ({ user_id: r.user_id, rating: r.rating })),
     ratingAvg: ratingAverage(ratings),
@@ -6344,6 +6357,37 @@ async function togglePlanned(recipe, { cooked = false, withUndo = false } = {}) 
   if (!newValue && cooked) logCookedBox(recipe);
 }
 
+// A heart is the household's "I want to find this again". The fallback keeps
+// the old rating rule working before the database column exists.
+function isFavourite(recipe) {
+  return recipe.is_favourite ?? (recipe.ratingAvg !== null && recipe.ratingAvg >= 2.5);
+}
+
+function renderFavouriteButton(recipe) {
+  const btn = document.getElementById('detail-fav-btn');
+  const own = recipe.household_id === currentHousehold?.id && recipe.is_favourite !== undefined;
+  btn.style.display = own ? '' : 'none';
+  btn.setAttribute('aria-pressed', String(!!recipe.is_favourite));
+  btn.setAttribute('aria-label', recipe.is_favourite ? 'Ta bort från favoriter' : 'Spara som favorit');
+}
+
+async function toggleFavourite() {
+  const recipe = currentRecipe;
+  if (!recipe) return;
+  const newValue = !recipe.is_favourite;
+  // .select() because RLS can filter the row out without returning an error.
+  const { data, error } = await db.from('recipes')
+    .update({ is_favourite: newValue }).eq('id', recipe.id).select('id');
+  if (error || !data?.length) { showToast('Kunde inte uppdatera 😕'); return; }
+  recipe.is_favourite = newValue;
+  const own = recipes.find(r => r.id === recipe.id);
+  if (own) own.is_favourite = newValue;
+  if (currentRecipe?.id === recipe.id) renderFavouriteButton(currentRecipe);
+  renderRecipes();
+  showToast(newValue ? 'Sparad i favoriter ❤️' : 'Borttagen från favoriter');
+}
+document.getElementById('detail-fav-btn').addEventListener('click', toggleFavourite);
+
 function renderHome() {
   refreshGestureTips();
   const list = document.getElementById('home-list');
@@ -6462,7 +6506,7 @@ function renderRecipes() {
   // ── Utforska mode: show public recipes from other households ──
   if (activeFilter === 'explore') {
     sectionLabel.textContent = 'Publika recept';
-    addBtn.style.display = 'none';
+    addBtn.style.display = '';
     count.textContent = publicRecipes.length + (publicRecipes.length !== 1 ? ' publika recept' : ' publikt recept');
     const filtered = publicRecipes.filter(r =>
       r.name.toLowerCase().includes(search) || r.tag.toLowerCase().includes(search)
@@ -6494,9 +6538,7 @@ function renderRecipes() {
 
   const filtered = recipes.filter(r => {
     const matchFilter = activeFilter === 'all' ||
-      // Averaging 2.5+ counts as a favourite, so one 😍 and one 🙂 doesn't
-      // qualify but two 😍 (or a single 😍) does.
-      (activeFilter === 'favourite' && r.ratingAvg !== null && r.ratingAvg >= 2.5) ||
+      (activeFilter === 'favourite' && isFavourite(r)) ||
       (activeFilter === 'quick' && r.meta.includes('min') && parseInt(r.meta) <= 30) ||
       (activeFilter === 'family' && (r.tag.toLowerCase().includes('family') || r.tag.toLowerCase().includes('familj'))) ||
       (activeFilter === 'veggie' && (r.tag.toLowerCase().includes('veggie') || r.tag.toLowerCase().includes('veg') || r.tag.toLowerCase().includes('vegetarisk') || r.tag.toLowerCase().includes('veggo')));
@@ -6516,7 +6558,7 @@ function renderRecipes() {
            <div class="list-empty-sub">Tryck på + här uppe för att lägga till ert första recept</div>
          </div>`
       : `<div class="list-empty">
-           <div class="list-empty-sub">Inga recept matchade</div>
+           <div class="list-empty-sub">${activeFilter === 'favourite' && !search ? 'Inga favoriter än. Tryck på hjärtat i ett recept.' : 'Inga recept matchade'}</div>
          </div>`;
   }
 
@@ -6576,6 +6618,15 @@ document.querySelectorAll('.filter-chip').forEach(chip => {
     renderRecipes();
   });
 });
+
+// A household with no recipes of its own starts in Utforska, so the first
+// thing a new user sees isn't an empty page.
+async function applyDefaultRecipeFilter() {
+  activeFilter = recipes.length === 0 ? 'explore' : 'all';
+  document.querySelectorAll('.filter-chip').forEach(c => c.classList.toggle('active', c.dataset.filter === activeFilter));
+  if (activeFilter === 'explore') await loadPublicRecipes();
+  renderRecipes();
+}
 
 // ── INGREDIENT SECTION HEADINGS ──
 // An ingredient line that ends with a colon (e.g. "Örter:") is treated
@@ -6736,6 +6787,8 @@ function openRecipeDetail(recipe) {
   document.getElementById('detail-admin-unpublish-btn').style.display = canModerate ? '' : 'none';
   document.getElementById('detail-admin-delete-btn').style.display = canModerate ? '' : 'none';
   document.getElementById('detail-admin-delete-btn').textContent = '🛡 Ta bort som admin';
+
+  renderFavouriteButton(recipe);
 
   // Only show the ··· menu button if there's anything in the menu
   const hasMenu = isOwnRecipe || isFromOtherHousehold;
@@ -7318,6 +7371,12 @@ document.getElementById('modal-save-btn').addEventListener('click', async () => 
           if (url) await db.from('recipes').update({ image_url: url }).eq('id', result);
         }
         closeRecipePage();
+        // Added from Utforska? Jump to Mina so the new recipe is visible.
+        if (activeFilter === 'explore') {
+          activeFilter = 'all';
+          document.querySelectorAll('.filter-chip').forEach(c => c.classList.toggle('active', c.dataset.filter === 'all'));
+          renderRecipes();
+        }
         showToast('Recept sparat! 🎉');
       } else {
         showToast('Kunde inte spara receptet 😕');
@@ -7595,6 +7654,7 @@ async function checkHousehold() {
       await loadGrocery();
       subscribeToGrocery();
       await loadRecipes();
+      await applyDefaultRecipeFilter();
       subscribeToRecipes();
       await loadCookedLog();
       subscribeToCookedLog();
@@ -7664,7 +7724,10 @@ document.getElementById('household-submit').addEventListener('click', async () =
   await loadGrocery();
   subscribeToGrocery();
   startBackgroundRefresh();
-  renderRecipes();
+  // Joining a household brings its recipes with it — load them before choosing.
+  await loadRecipes();
+  subscribeToRecipes();
+  await applyDefaultRecipeFilter();
   setLoading(false);
   btn.disabled = false;
 });
