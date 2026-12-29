@@ -2735,6 +2735,8 @@
   /* v2.34.1: filterraden går ut till skärmkanten när man scrollar */
   .recipe-toolbar { padding-left: 0; padding-right: 0; }
   .recipe-filters { padding: 0 24px; }
+  /* v2.34.2: betygs-emojin kapades av meta-radens overflow:hidden */
+  .recipe-metarow > .rating-badge { overflow: visible; line-height: 1.4; }
 </style>
 </head>
 <body>
@@ -3411,7 +3413,7 @@ function loadZxing() {
 // On every deploy, bump APP_VERSION here AND the "version" field in
 // version.json. When the two don't match, show the banner so users
 // can reload into the new code. Skip-fails silently when offline.
-const APP_VERSION = '2.34.1';
+const APP_VERSION = '2.34.2';
 
 // Show the running version as a small footer in the account menu.
 document.getElementById('account-version').textContent = `Version ${APP_VERSION}`;
