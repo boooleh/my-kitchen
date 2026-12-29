@@ -28,18 +28,18 @@
     --orange: #ff6b35;
     --orange-light: #fff0eb;
     --orange-mid: #ffd5c2;
-    --black: #111111;
+    --black: #533b34;
     --gray-1: #f7f7f7;
     --gray-2: #eadcd7;
     --gray-3: #bbbbbb;
-    /* gray-4 is the muted blue-grey used for small text (5.0:1 on white). */
-    --gray-4: #587380;
+    /* gray-4 is the muted warm brown-grey used for small text. */
+    --gray-4: #8d766e;
     /* Rebrand tokens (from Figma) */
-    --page: #fef8f5;
-    --navy: #224859;
+    --page: #ffffff;
+    --navy: #533b34;
     --sub: #a35a45;
     --orange-text: #c2410c;
-    --card-border: #fce9df;
+    --card-border: #f6ece7;
     --warn-bg: #fcebbb;
     --warn-border: #f7c846;
     --warn-text: #875902;
@@ -161,8 +161,8 @@
     z-index: 100;
     display: flex;
     flex-shrink: 0;
-    background: var(--white);
-    border-top: 1px solid var(--card-border);
+    background: #fff6f2;
+    border-top: none;
     padding: 8px 8px calc(8px + env(safe-area-inset-bottom, 0px));
   }
   .nav-btn {
@@ -179,7 +179,7 @@
     font-family: 'Plus Jakarta Sans', sans-serif;
     font-size: 0.75rem;
     font-weight: 600;
-    color: var(--gray-4);
+    color: #9a827a;
     cursor: pointer;
     transition: all 0.2s var(--ease-out);
     white-space: nowrap;
@@ -190,7 +190,7 @@
   .nav-btn-icon svg { width: 24px; height: 24px; display: block; }
   /* Label is a darker orange (passes 4.5:1); the icon keeps the brand orange. */
   .nav-btn.active {
-    color: var(--orange-text);
+    color: var(--orange);
   }
   .nav-btn.active .nav-btn-icon { color: var(--orange); }
   .nav-btn.active .nav-btn-icon { transform: scale(1.08); }
@@ -787,6 +787,9 @@
     margin-bottom: 4px;
   }
   .recipes-sub { font-size: 0.82rem; color: var(--sub); }
+  #recipe-count { display: none; }
+  #screen-recipes .recipes-header { align-items: center; }
+  #screen-recipes .recipes-title { margin-bottom: 0; }
 
   /* ── RECIPE TOOLBAR (search + filters in one row) ──
      The row is a positioning context. The chips sit in normal flow; the
@@ -888,7 +891,7 @@
   /* Was black — orange now, so "selected" means the same thing everywhere
      in the app (nav, plan button, chips). */
   .filter-chip.active { background: var(--orange); color: #fff; }
-  .filter-chip:not(.active) { background: var(--white); color: var(--navy); border-color: var(--gray-2); }
+  .filter-chip:not(.active) { background: var(--white); color: var(--navy); border-color: #ecd8cf; }
 
   .recipe-list { padding: 0 24px; display: flex; flex-direction: column; gap: 8px; }
 
@@ -903,9 +906,11 @@
      category, rating — drops to one quiet grey meta line underneath. */
   .recipe-card {
     background: var(--white);
-    border: 1px solid var(--card-border);
-    border-radius: var(--radius-md);
-    padding: 13px;
+    border: 1px solid transparent;
+    border-radius: 22px;
+    box-shadow: 0 3px 14px rgba(140, 80, 55, 0.11);
+    padding: 12px;
+    position: relative;
     display: flex;
     align-items: center;
     gap: 14px;
@@ -916,20 +921,18 @@
 
   /* flex-shrink:0 keeps the thumbnail from being squashed by a long name. */
   .recipe-emoji {
-    width: 58px; height: 58px;
-    border-radius: 14px;
-    background: var(--white);
+    width: 72px; height: 72px;
+    border-radius: 18px;
+    background: #fff3ee;
     display: flex; align-items: center; justify-content: center;
-    font-size: 1.7rem;
+    font-size: 2.2rem;
     flex-shrink: 0;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.06);
   }
   .recipe-card-img {
-    width: 58px; height: 58px;
-    border-radius: 14px;
+    width: 72px; height: 72px;
+    border-radius: 18px;
     object-fit: cover;
     flex-shrink: 0;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
   }
   .recipe-info { flex: 1; min-width: 0; }
 
@@ -961,16 +964,35 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .recipe-metarow-tag { font-weight: 600; }
-  /* A drawn dot rather than a "·" character — the character sits on the
-     baseline and renders at a different size in every font. */
-  .recipe-metarow-dot {
-    width: 3px; height: 3px;
-    border-radius: 50%;
-    background: var(--gray-3);
+  .recipe-time { display: inline-flex; align-items: center; gap: 4px; }
+  .recipe-time svg { flex-shrink: 0; }
+  .recipe-metarow > .recipe-pill {
     flex-shrink: 0;
+    font-size: 0.65rem;
+    font-weight: 700;
+    line-height: 1;
+    padding: 4px 8px;
+    border-radius: 100px;
+    background: var(--gray-1);
   }
+  .recipe-metarow > .recipe-pill.veg { background: #e5f3e8; color: #2f6b43; }
+  .recipe-metarow > .recipe-pill.fam { background: #fff2c7; color: #7a5800; }
 
+  /* Heart in the top right corner of a card. 44px tap area around a 22px icon. */
+  .recipe-card.has-fav { padding-right: 48px; }
+  .card-fav-btn {
+    position: absolute;
+    top: 0; right: 1px;
+    width: 44px; height: 44px;
+    padding: 0;
+    border: none;
+    background: none;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .card-fav-btn svg { width: 22px; height: 22px; fill: none; stroke: #c3ada5; stroke-width: 1.8; stroke-linejoin: round; }
+  .card-fav-btn[aria-pressed="true"] svg { fill: var(--orange); stroke: var(--orange); }
   /* The plan button used to be a full-height column with a hairline down its
      left edge, which made one card look like two cards fused together. It's a
      self-contained round button now — still 36px visually, but the padding
@@ -1011,7 +1033,7 @@
     user-select: none;
     -webkit-user-select: none;
   }
-  .recipe-card.swipeable:hover { transform: none; box-shadow: none; }
+  .recipe-card.swipeable:hover { transform: none; box-shadow: 0 3px 14px rgba(140, 80, 55, 0.11); }
   .recipe-card.swiping { transition: none; }
   /* With the plan button gone, this inset edge is the only thing left saying
      "already in the week" in the recipe list. Same trick as .foodbox-card.overdue. */
@@ -3315,7 +3337,7 @@ function loadZxing() {
 // On every deploy, bump APP_VERSION here AND the "version" field in
 // version.json. When the two don't match, show the banner so users
 // can reload into the new code. Skip-fails silently when offline.
-const APP_VERSION = '2.28.1';
+const APP_VERSION = '2.29.0';
 
 // Show the running version as a small footer in the account menu.
 document.getElementById('account-version').textContent = `Version ${APP_VERSION}`;
@@ -6299,12 +6321,29 @@ function recipeThumbHtml(recipe) {
 // doesn't end up with a dangling separator.
 function recipeMetaRowHtml(recipe) {
   const parts = [];
-  if (recipe.meta) parts.push(`<span>${escapeHtml(recipe.meta)}</span>`);
-  if (recipe.tag) parts.push(`<span class="recipe-metarow-tag">${escapeHtml(recipe.tag)}</span>`);
+  if (recipe.meta) parts.push(`<span class="recipe-time"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>${escapeHtml(recipe.meta)}</span>`);
+  if (recipe.tag) {
+    const kind = /veg/i.test(recipe.tag) ? ' veg' : /fam/i.test(recipe.tag) ? ' fam' : '';
+    parts.push(`<span class="recipe-pill${kind}">${escapeHtml(recipe.tag)}</span>`);
+  }
   const rating = ratingBadgeHtml(recipe);
   if (rating) parts.push(rating);
   if (parts.length === 0) return '';
-  return `<div class="recipe-metarow">${parts.join('<span class="recipe-metarow-dot"></span>')}</div>`;
+  return `<div class="recipe-metarow">${parts.join('')}</div>`;
+}
+
+// The heart on a card in the recipe list. Only for the household's own recipes.
+function addCardFavourite(el, recipe) {
+  if (recipe.household_id !== currentHousehold?.id || recipe.is_favourite === undefined) return;
+  el.classList.add('has-fav');
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'card-fav-btn';
+  btn.setAttribute('aria-pressed', String(!!recipe.is_favourite));
+  btn.setAttribute('aria-label', (recipe.is_favourite ? 'Ta bort från favoriter: ' : 'Spara som favorit: ') + recipe.name);
+  btn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5C7 16.5 3 13.2 3 8.9C3 6.2 5.1 4 7.7 4C9.5 4 11.1 5 12 6.5C12.9 5 14.5 4 16.3 4C18.9 4 21 6.2 21 8.9C21 13.2 17 16.5 12 20.5Z"/></svg>';
+  btn.addEventListener('click', (e) => { e.stopPropagation(); toggleFavourite(recipe); });
+  el.appendChild(btn);
 }
 
 function ratingBadgeHtml(recipe) {
@@ -6359,8 +6398,7 @@ function renderFavouriteButton(recipe) {
   btn.setAttribute('aria-label', recipe.is_favourite ? 'Ta bort från favoriter' : 'Spara som favorit');
 }
 
-async function toggleFavourite() {
-  const recipe = currentRecipe;
+async function toggleFavourite(recipe = currentRecipe) {
   if (!recipe) return;
   const newValue = !recipe.is_favourite;
   // .select() because RLS can filter the row out without returning an error.
@@ -6374,7 +6412,7 @@ async function toggleFavourite() {
   renderRecipes();
   showToast(newValue ? 'Sparad i favoriter ❤️' : 'Borttagen från favoriter');
 }
-document.getElementById('detail-fav-btn').addEventListener('click', toggleFavourite);
+document.getElementById('detail-fav-btn').addEventListener('click', () => toggleFavourite());
 
 function renderHome() {
   refreshGestureTips();
@@ -6567,6 +6605,7 @@ function renderRecipes() {
       onTap: () => openRecipeDetail(recipe),
       onRight: () => togglePlanned(recipe, { withUndo: true })
     });
+    addCardFavourite(el, recipe);
     list.appendChild(el);
   });
 }
