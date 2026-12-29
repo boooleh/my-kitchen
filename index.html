@@ -2702,6 +2702,17 @@
   .detail-tabs button { flex: 1; height: 48px; border: 0; border-bottom: 3px solid transparent; background: none; cursor: pointer; font: inherit; font-size: 0.85rem; font-weight: 700; color: #9a827a; }
   .detail-tabs button[aria-selected="true"] { color: var(--orange); border-bottom-color: var(--orange); }
   .detail-no-steps { font-size: 0.88rem; color: var(--gray-4); padding: 8px 0; }
+
+  /* ── v2.32.0: food box cards match the recipe cards ── */
+  .foodbox-card { padding: 12px; gap: 14px; }
+  .foodbox-card .recipe-card-img,
+  .foodbox-card .recipe-emoji { width: 72px; height: 72px; border-radius: 18px; font-size: 2.2rem; }
+  .foodbox-card .recipe-emoji { background: #fff3ee; }
+  button.foodbox-empty-now { position: relative; min-height: 36px; padding: 0 14px; border: 1.5px solid var(--danger-text); cursor: pointer; font-weight: 700; }
+  button.foodbox-empty-now::after { content: ''; position: absolute; inset: -6px -4px; }
+  .foodbox-empty { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 20px 24px; text-align: center; font-size: 0.85rem; color: var(--gray-4); }
+  .foodbox-empty[hidden], body.is-loading .foodbox-empty { display: none; }
+  .foodbox-empty button { margin-top: 12px; min-height: 44px; padding: 0 20px; border: 1.5px solid var(--orange); border-radius: 14px; background: var(--white); cursor: pointer; font: inherit; font-weight: 700; color: var(--orange); }
 </style>
 </head>
 <body>
@@ -2881,6 +2892,11 @@
       <div class="skeleton-list" aria-hidden="true"><div class="skeleton-row"></div><div class="skeleton-row"></div></div>
       <div class="gesture-tip" id="tip-foodbox" data-tip="foodbox"><span class="gesture-tip-text"></span><button class="gesture-tip-close" type="button" aria-label="Stäng tips"><svg class="icon-tip-close" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg></button></div>
       <div class="recipe-list" id="foodbox-list"></div>
+      <div class="foodbox-empty" id="foodbox-empty" hidden>
+        <strong>Inga matlådor än</strong>
+        <span>De dyker upp när du tryckt på Lagat.</span>
+        <button type="button" id="foodbox-empty-add">Lägg till matlåda</button>
+      </div>
 
       <!-- Freezer: hidden entirely until supabase-freezer.sql has been run. -->
       <div id="freezer-section" style="display:none">
@@ -3373,7 +3389,7 @@ function loadZxing() {
 // On every deploy, bump APP_VERSION here AND the "version" field in
 // version.json. When the two don't match, show the banner so users
 // can reload into the new code. Skip-fails silently when offline.
-const APP_VERSION = '2.31.0';
+const APP_VERSION = '2.32.0';
 
 // Show the running version as a small footer in the account menu.
 document.getElementById('account-version').textContent = `Version ${APP_VERSION}`;
@@ -4861,6 +4877,7 @@ async function saveFoodbox() {
 }
 
 document.getElementById('foodbox-add-row').addEventListener('click', () => openFoodboxModal());
+document.getElementById('foodbox-empty-add').addEventListener('click', () => openFoodboxModal());
 document.getElementById('foodbox-save-btn').addEventListener('click', saveFoodbox);
 document.getElementById('foodbox-name-input').addEventListener('keydown', e => {
   if (e.key === 'Enter') saveFoodbox();
@@ -6449,6 +6466,7 @@ function renderHomeCookedLog() {
   refreshGestureTips();
   const list = document.getElementById('foodbox-list');
   list.innerHTML = '';
+  document.getElementById('foodbox-empty').hidden = cookedLog.length > 0;
   if (cookedLog.length === 0) return;
 
   const sorted = [...cookedLog].sort((a, b) => new Date(b.cooked_at) - new Date(a.cooked_at));
@@ -6470,8 +6488,16 @@ function renderHomeCookedLog() {
         <div class="recipe-name">${escapeHtml(entry.recipe_name)}</div>
         <div class="recipe-meta">${cookedDateLabel(entry.cooked_at)}</div>
       </div>
-      <div class="foodbox-badge${overdue ? ' overdue' : soon ? ' soon' : ''}">${badgeText}</div>
+      ${overdue
+        ? `<button type="button" class="foodbox-badge overdue foodbox-empty-now" aria-label="Töm nu: ta bort ${escapeHtml(entry.recipe_name)}">${badgeText}</button>`
+        : `<div class="foodbox-badge${soon ? ' soon' : ''}">${badgeText}</div>`}
     `;
+    // "Töm nu" looks like a command, so it is one. The undo toast covers mistakes.
+    el.querySelector('.foodbox-empty-now')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      removeFoodbox(entry);
+      renderHomeCookedLog();
+    });
     attachSwipe(el, {
       onTap: () => openFoodboxModal(entry),
       onLeft: () => removeFoodbox(entry),
