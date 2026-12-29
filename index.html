@@ -1534,7 +1534,7 @@
   }
   .detail-back:hover,
   .detail-menu-btn:hover { background: var(--gray-2); }
-  .detail-actions { display: flex; gap: 8px; margin-left: auto; }
+  .detail-top-actions { display: flex; gap: 8px; margin-left: auto; }
   .icon-fav { width: 20px; height: 20px; fill: none; stroke: var(--black); stroke-width: 2; stroke-linejoin: round; }
   .detail-fav-btn[aria-pressed="true"] .icon-fav { fill: var(--orange); stroke: var(--orange); }
 
@@ -3109,7 +3109,7 @@
     <button class="detail-back" id="detail-back" type="button" aria-label="Tillbaka">
       <svg class="icon-back" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
     </button>
-    <div class="detail-actions">
+    <div class="detail-top-actions">
       <button class="detail-fav-btn" id="detail-fav-btn" type="button" aria-label="Spara som favorit" aria-pressed="false">
         <svg class="icon-fav" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5C7 16.5 3 13.2 3 8.9C3 6.2 5.1 4 7.7 4C9.5 4 11.1 5 12 6.5C12.9 5 14.5 4 16.3 4C18.9 4 21 6.2 21 8.9C21 13.2 17 16.5 12 20.5Z"/></svg>
       </button>
@@ -3329,7 +3329,7 @@ function loadZxing() {
 // On every deploy, bump APP_VERSION here AND the "version" field in
 // version.json. When the two don't match, show the banner so users
 // can reload into the new code. Skip-fails silently when offline.
-const APP_VERSION = '2.27.0';
+const APP_VERSION = '2.27.1';
 
 // Show the running version as a small footer in the account menu.
 document.getElementById('account-version').textContent = `Version ${APP_VERSION}`;
