@@ -2729,6 +2729,9 @@
   .skeleton-row.slim::after { left: 54px; top: 20px; height: 12px; width: 45%; background: #ffe9df; }
   @keyframes skeleton-pulse { 50% { opacity: .45; } }
   @media (prefers-reduced-motion: reduce) { .skeleton-row::before, .skeleton-row::after { animation: none; } }
+  /* v2.34.0: sökknappen dold (få recept än), högre filterknappar */
+  .toolbar-search-btn { display: none; }
+  .recipe-filters .filter-chip { height: 40px; padding: 0 18px; font-size: 0.85rem; }
 </style>
 </head>
 <body>
@@ -3405,7 +3408,7 @@ function loadZxing() {
 // On every deploy, bump APP_VERSION here AND the "version" field in
 // version.json. When the two don't match, show the banner so users
 // can reload into the new code. Skip-fails silently when offline.
-const APP_VERSION = '2.33.0';
+const APP_VERSION = '2.34.0';
 
 // Show the running version as a small footer in the account menu.
 document.getElementById('account-version').textContent = `Version ${APP_VERSION}`;
