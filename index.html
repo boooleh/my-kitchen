@@ -1326,8 +1326,8 @@
   }
   .modal-label {
     font-size: 0.75rem;
-    font-weight: 600;
-    color: var(--gray-4);
+    font-weight: 700;
+    color: var(--black);
     text-transform: uppercase;
     letter-spacing: 0.08em;
     margin-bottom: 6px;
@@ -1343,18 +1343,19 @@
   }
   .modal-input, .modal-textarea {
     width: 100%;
-    background: var(--gray-1);
-    border: none;
+    background: var(--white);
+    border: 1px solid var(--gray-3);
     border-radius: var(--radius-sm);
-    padding: 12px 14px;
+    padding: 11px 14px;
     font-family: 'Plus Jakarta Sans', sans-serif;
     font-size: 0.9rem;
     color: var(--black);
     outline: none;
     margin-bottom: 14px;
-    transition: background 0.2s;
+    transition: border-color 0.2s;
   }
-  .modal-input:focus, .modal-textarea:focus { background: var(--gray-2); }
+  .modal-input:focus, .modal-textarea:focus { border-color: var(--orange); }
+  .modal-input::placeholder, .modal-textarea::placeholder { color: var(--gray-4); }
   /* Grows with its content (see autoGrow in the script) rather than being a
      fixed 90px box you have to scroll inside. overflow:hidden stops a
      scrollbar flashing while the height is being recalculated. */
@@ -1566,7 +1567,7 @@
   .detail-action-secondary {
     flex: 1;
     padding: 16px;
-    border: 2px solid var(--gray-2);
+    border: 2px solid var(--orange);
     border-radius: var(--radius-md);
     background: var(--white);
     font-family: 'Raleway', sans-serif;
@@ -1576,7 +1577,7 @@
     cursor: pointer;
     transition: border-color 0.15s;
   }
-  .detail-action-secondary:hover { border-color: var(--gray-3); }
+  .detail-action-secondary:hover { background: var(--orange-light); }
   .detail-action-primary {
     flex: 1;
     padding: 16px;
@@ -1662,13 +1663,14 @@
   }
   .detail-menu-item {
     width: 100%;
-    padding: 17px 24px;
+    min-height: 52px;
+    padding: 0 24px;
     background: none;
     border: none;
     text-align: left;
     font-family: 'Plus Jakarta Sans', sans-serif;
-    font-size: 0.95rem;
-    font-weight: 500;
+    font-size: 0.9rem;
+    font-weight: 600;
     color: var(--black);
     cursor: pointer;
     transition: background 0.12s;
@@ -2240,14 +2242,14 @@
   .auth-tab.active { background: var(--white); color: var(--black); box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
   .auth-form { width: 100%; max-width: 340px; display: flex; flex-direction: column; gap: 12px; }
   .auth-input {
-    width: 100%; background: var(--gray-1); border: none;
-    border-radius: var(--radius-sm); padding: 14px 16px;
+    width: 100%; background: var(--white); border: 1px solid var(--gray-3);
+    border-radius: var(--radius-sm); padding: 13px 16px;
     font-family: 'Plus Jakarta Sans', sans-serif;
     font-size: 0.9rem; color: var(--black); outline: none;
-    transition: background 0.2s;
+    transition: border-color 0.2s;
   }
-  .auth-input:focus { background: var(--gray-2); }
-  .auth-input::placeholder { color: var(--gray-3); }
+  .auth-input:focus { border-color: var(--orange); }
+  .auth-input::placeholder { color: var(--gray-4); }
   .auth-btn {
     width: 100%; padding: 15px;
     background: var(--orange); border: none;
@@ -2395,15 +2397,15 @@
   }
   .admin-refresh:hover { border-color: var(--orange-mid); color: var(--orange); }
   .account-signout {
-    width: 100%; padding: 14px;
-    background: var(--gray-1); border: none;
+    width: 100%; padding: 12px;
+    background: var(--white); border: 2px solid var(--orange);
     border-radius: var(--radius-md);
     font-family: 'Raleway', sans-serif;
-    font-weight: 700; font-size: 0.9rem; color: var(--gray-4);
+    font-weight: 700; font-size: 0.9rem; color: var(--black);
     cursor: pointer; margin-top: 16px;
-    transition: background 0.15s, color 0.15s;
+    transition: background 0.15s;
   }
-  .account-signout:hover { background: var(--gray-2); color: var(--black); }
+  .account-signout:hover { background: var(--orange-light); }
 
   .account-version {
     text-align: center;
@@ -3317,7 +3319,7 @@ function loadZxing() {
 // On every deploy, bump APP_VERSION here AND the "version" field in
 // version.json. When the two don't match, show the banner so users
 // can reload into the new code. Skip-fails silently when offline.
-const APP_VERSION = '2.26.2';
+const APP_VERSION = '2.26.3';
 
 // Show the running version as a small footer in the account menu.
 document.getElementById('account-version').textContent = `Version ${APP_VERSION}`;
