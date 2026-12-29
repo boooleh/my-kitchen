@@ -134,23 +134,6 @@
   }
 
   /* ── HEADER ── */
-  .header {
-    padding: 18px 24px;
-    flex-shrink: 0;
-    background: var(--white);
-    position: relative;
-    z-index: 2;
-    box-shadow: 0 8px 16px -8px rgba(255,107,53,0.10);
-  }
-  .header-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    /* The avatar button (40px) sits on the right; pin the height so the
-       header spacing stays the same either way. */
-    min-height: 44px;
-    margin-bottom: 0;
-  }
   .logo {
     font-family: 'Raleway', sans-serif;
     font-weight: 700;
@@ -227,26 +210,28 @@
     -webkit-tap-highlight-color: transparent;
   }
   .header-avatar:active { transform: scale(0.92); }
+  .avatar-slot { flex-shrink: 0; }
+  .title-actions { display: flex; align-items: center; gap: 12px; }
+  /* Inköp's header holds a full-width progress bar, so the avatar sits on top. */
+  .grocery-header { position: relative; }
+  .grocery-header .avatar-slot { position: absolute; top: 0; right: 24px; }
 
   /* ── DESKTOP: SIDE NAV ──
      Above 900px the app becomes a two-column grid: nav on the left,
-     header and screen stacked on the right. All three .screen elements
+     screen on the right. All .screen elements
      share the same grid cell — only the .active one is displayed, so
      they never collide. */
   @media (min-width: 900px) {
     .app {
       display: grid;
       grid-template-columns: 232px minmax(0, 1fr);
-      grid-template-rows: auto minmax(0, 1fr);
-      grid-template-areas:
-        "nav header"
-        "nav screen";
+      grid-template-rows: minmax(0, 1fr);
+      grid-template-areas: "nav screen";
       height: 100vh;
       min-height: 0;
       box-shadow: 0 0 60px rgba(0,0,0,0.06);
     }
 
-    .header { grid-area: header; padding: 18px 32px; }
     .screen { grid-area: screen; min-height: 0; }
 
     .nav {
@@ -2769,18 +2754,6 @@
 
 <div class="app">
 
-  <!-- HEADER -->
-  <div class="header">
-    <div class="header-top">
-      <div class="logo"><span class="logo-dot"></span> Mitt Kök</div>
-      <!-- Opens the account sheet. Moved here from the nav so the nav only
-           holds the four places you go every day. -->
-      <button class="header-avatar" id="nav-account" type="button" aria-label="Konto">
-        <span id="nav-avatar">👩</span>
-      </button>
-    </div>
-  </div>
-
   <!-- NAV -->
   <div class="nav">
     <button class="nav-btn" data-tab="home"><span class="nav-btn-icon"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M12.391 4.262C12.2951 4.16429 12.1801 4.08732 12.0533 4.03586C11.9264 3.98439 11.7903 3.95953 11.6534 3.96281C11.5165 3.96609 11.3818 3.99745 11.2575 4.05493C11.1333 4.11242 11.0221 4.19481 10.931 4.297L4.754 11.216C4.5904 11.3993 4.49999 11.6363 4.5 11.882V19.5C4.5 19.7652 4.60536 20.0196 4.79289 20.2071C4.98043 20.3946 5.23478 20.5 5.5 20.5H8.5C8.76522 20.5 9.01957 20.3946 9.20711 20.2071C9.39464 20.0196 9.5 19.7652 9.5 19.5V16C9.5 15.7348 9.60536 15.4804 9.79289 15.2929C9.98043 15.1054 10.2348 15 10.5 15H13.5C13.7652 15 14.0196 15.1054 14.2071 15.2929C14.3946 15.4804 14.5 15.7348 14.5 16V19.5C14.5 19.7652 14.6054 20.0196 14.7929 20.2071C14.9804 20.3946 15.2348 20.5 15.5 20.5H18.5C18.7652 20.5 19.0196 20.3946 19.2071 20.2071C19.3946 20.0196 19.5 19.7652 19.5 19.5V11.909C19.4997 11.6471 19.3966 11.3957 19.213 11.209L12.391 4.262Z" stroke-width="1.5" stroke="currentColor"/></svg></span>Hem</button>
@@ -2792,16 +2765,20 @@
   <!-- HOME SCREEN -->
   <div class="screen" id="screen-home">
     <div class="screen-scroll">
+      <div class="recipes-header">
+        <div>
+          <div class="recipes-title">Hem</div>
+          <div class="recipes-sub" id="home-count">0 recept planerade</div>
+        </div>
+        <!-- One button, moved by switchTab() into the title row of the open screen. -->
+        <div class="avatar-slot"><button class="header-avatar" id="nav-account" type="button" aria-label="Konto"><span id="nav-avatar">👩</span></button></div>
+      </div>
       <!-- Shown only when something in the freezer is about to go bad or is
            already past its date. Tapping opens the Matlådor tab at the freezer list. -->
       <button class="freezer-banner" id="freezer-banner" type="button">
         <span class="freezer-banner-icon">❄️</span>
         <span class="freezer-banner-text" id="freezer-banner-text"></span>
       </button>
-      <div class="recipes-header">
-        <div class="recipes-title">Hem</div>
-        <div class="recipes-sub" id="home-count">0 recept planerade</div>
-      </div>
       <!-- Grocery snapshot: gives Home something useful even in a week with
            nothing planned, and doubles as a shortcut into Inköp. -->
       <button class="home-grocery-card" id="home-grocery-card">
@@ -2834,6 +2811,7 @@
         <div>
           <div class="recipes-title">Matlådor</div>
         </div>
+        <div class="avatar-slot"></div>
       </div>
 
       <!-- Food boxes: logged automatically when a recipe is unticked from
@@ -2861,6 +2839,7 @@
   <div class="screen" id="screen-grocery">
     <div class="screen-scroll">
       <div class="grocery-header">
+        <div class="avatar-slot"></div>
         <div class="grocery-title" id="grocery-title">Inköpslista</div>
         <div class="grocery-sub" id="grocery-count">0 varor</div>
         <div class="grocery-progress-track">
@@ -2894,7 +2873,10 @@
           <div class="recipes-title" id="recipe-section-label">Dina recept</div>
           <div class="recipes-sub" id="recipe-count">0 recept sparade</div>
         </div>
-        <button class="header-add-btn" id="recipe-add-btn" title="Lägg till recept" aria-label="Lägg till recept">+</button>
+        <div class="title-actions">
+          <button class="header-add-btn" id="recipe-add-btn" title="Lägg till recept" aria-label="Lägg till recept">+</button>
+          <div class="avatar-slot"></div>
+        </div>
       </div>
 
       <!-- Search and filters share one row. The search button expands into a
@@ -3329,7 +3311,7 @@ function loadZxing() {
 // On every deploy, bump APP_VERSION here AND the "version" field in
 // version.json. When the two don't match, show the banner so users
 // can reload into the new code. Skip-fails silently when offline.
-const APP_VERSION = '2.27.1';
+const APP_VERSION = '2.28.0';
 
 // Show the running version as a small footer in the account menu.
 document.getElementById('account-version').textContent = `Version ${APP_VERSION}`;
@@ -5318,6 +5300,8 @@ function rememberedTab() {
 function switchTab(tab) {
   document.querySelectorAll('.nav-btn[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
   document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === 'screen-' + tab));
+  const slot = document.querySelector('#screen-' + tab + ' .avatar-slot');
+  if (slot) slot.appendChild(document.getElementById('nav-account'));
   // Remembered so a reload — or the PWA being reopened — puts you back where
   // you were instead of bouncing you to Hem.
   try { localStorage.setItem(TAB_KEY, tab); } catch (e) {}
