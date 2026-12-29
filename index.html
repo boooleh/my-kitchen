@@ -2668,6 +2668,40 @@
     .skeleton-row { background: var(--gray-2); }
   }
 
+
+  /* ── v2.31.0: grocery cards ── */
+  .grocery-sub { display: none; }
+  .grocery-title { margin-bottom: 22px; }
+  .grocery-progress-track { background: #f3e6e0; }
+  .grocery-list { gap: 0; padding-bottom: 32px; }
+  .grocery-list > .grocery-category-header { color: var(--gray-4); padding: 18px 0 8px; }
+  .grocery-group { flex-shrink: 0; background: var(--white); border-radius: 18px; overflow: hidden; box-shadow: 0 3px 14px rgba(140,80,55,.11); }
+  .grocery-group .grocery-item { min-height: 52px; padding: 8px 14px; border-radius: 0; background: var(--white); }
+  .grocery-group .grocery-item + .grocery-item { border-top: 1px solid var(--card-border); }
+  .grocery-group .grocery-item.edit-revealed { background: var(--gray-1); }
+  .grocery-item.checked { opacity: 1; }
+  .grocery-item.checked .grocery-item-name { text-decoration: none; color: #baaaa4; }
+  .check-circle { border-color: #d9c6be; }
+  .grocery-done-header { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; }
+  .grocery-done-header .grocery-category-header { color: var(--gray-4); padding: 0; }
+  .grocery-clear { min-height: 44px; border: 0; background: none; cursor: pointer; font: inherit; font-size: 0.85rem; font-weight: 700; color: var(--orange); }
+
+  /* ── v2.31.0: recipe page ── */
+  .detail-modal:not(.has-image) .detail-top,
+  .detail-modal:not(.has-image) .detail-hero { background: #fff3ee; }
+  .detail-modal:not(.has-image) .detail-back,
+  .detail-modal:not(.has-image) .detail-menu-btn,
+  .detail-modal:not(.has-image) .detail-fav-btn { background: var(--white); }
+  .detail-modal:not(.has-image) .detail-hero { padding: 8px 0 28px; margin-bottom: 20px; }
+  .detail-name { font-size: 1.5rem; margin-bottom: 10px; }
+  .detail-meta { gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+  .detail-meta > span { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 0 14px; border-radius: 100px; font-size: 0.8rem; font-weight: 700; background: #fff3ee; color: var(--gray-4); }
+  .detail-meta > .recipe-pill.veg { background: #e5f3e8; color: #2f6b43; }
+  .detail-meta > .recipe-pill.fam { background: #fff2c7; color: #7a5800; }
+  .detail-tabs { position: sticky; top: 0; z-index: 5; display: flex; padding: 0 24px; margin-bottom: 12px; background: var(--white); border-bottom: 1px solid var(--card-border); }
+  .detail-tabs button { flex: 1; height: 48px; border: 0; border-bottom: 3px solid transparent; background: none; cursor: pointer; font: inherit; font-size: 0.85rem; font-weight: 700; color: #9a827a; }
+  .detail-tabs button[aria-selected="true"] { color: var(--orange); border-bottom-color: var(--orange); }
+  .detail-no-steps { font-size: 0.88rem; color: var(--gray-4); padding: 8px 0; }
 </style>
 </head>
 <body>
@@ -2884,8 +2918,6 @@
         <div class="list-empty-title">Din lista är tom</div>
         <div class="list-empty-sub">Lägg till din första vara ovan</div>
       </div>
-      <div class="grocery-divider" id="grocery-divider" style="display:none;"></div>
-      <button class="clear-btn" id="clear-checked" style="display:none;">Rensa markerade varor</button>
     </div>
   </div>
 
@@ -3128,22 +3160,28 @@
     <div class="detail-hero" id="detail-emoji"></div>
     <div class="detail-name" id="detail-name"></div>
     <div class="detail-meta" id="detail-meta"></div>
-    <div class="rating-row">
-      <span class="rating-row-label">Vad tyckte du?</span>
-      <div class="rating-picker" id="detail-rating"></div>
+    <div class="detail-tabs" role="tablist">
+      <button type="button" role="tab" data-detail-tab="ing" aria-selected="true">Ingredienser</button>
+      <button type="button" role="tab" data-detail-tab="steps" aria-selected="false">Gör så här</button>
     </div>
-    <div class="rating-others" id="detail-rating-others"></div>
-    <div class="detail-section">
-      <div class="detail-section-title">Ingredienser</div>
-      <div id="detail-ingredients"></div>
+    <div data-detail-panel="ing">
+      <div class="detail-section">
+        <div id="detail-ingredients"></div>
+      </div>
+      <div class="detail-section" id="detail-sides-section" style="display:none">
+        <div class="detail-section-title">Passar till</div>
+        <div id="detail-sides"></div>
+      </div>
     </div>
-    <div class="detail-section">
-      <div class="detail-section-title">Steg</div>
-      <div class="detail-steps" id="detail-steps"></div>
-    </div>
-    <div class="detail-section" id="detail-sides-section" style="display:none">
-      <div class="detail-section-title">Passar till</div>
-      <div id="detail-sides"></div>
+    <div data-detail-panel="steps" hidden>
+      <div class="detail-section">
+        <div class="detail-steps" id="detail-steps"></div>
+      </div>
+      <div class="rating-row">
+        <span class="rating-row-label">Vad tyckte du?</span>
+        <div class="rating-picker" id="detail-rating"></div>
+      </div>
+      <div class="rating-others" id="detail-rating-others"></div>
     </div>
   </div>
   <div class="detail-actions">
@@ -3335,7 +3373,7 @@ function loadZxing() {
 // On every deploy, bump APP_VERSION here AND the "version" field in
 // version.json. When the two don't match, show the banner so users
 // can reload into the new code. Skip-fails silently when offline.
-const APP_VERSION = '2.30.1';
+const APP_VERSION = '2.31.0';
 
 // Show the running version as a small footer in the account menu.
 document.getElementById('account-version').textContent = `Version ${APP_VERSION}`;
@@ -5388,7 +5426,7 @@ function createGroceryElement(item) {
 function attachGroceryRowGestures(el, item) {
   const gesture = attachSwipe(el, {
     onLeft: () => removeGroceryItem(item),
-    onRemoved: () => { cleanupEmptyCategories(); updateGroceryMeta(); renderHomeGrocery(); },
+    onRemoved: () => { renderGrocery(true); },
     onLongPress: () => {
       // Only one row can be revealed at a time.
       document.querySelectorAll('.grocery-item.edit-revealed')
@@ -5484,7 +5522,6 @@ document.addEventListener('click', (e) => {
 });
 
 function updateGroceryMeta() {
-  const hasChecked = groceryItems.some(i => i.checked);
   const isEmpty = groceryItems.length === 0;
   const total = groceryItems.length;
   const checked = groceryItems.filter(i => i.checked).length;
@@ -5500,40 +5537,19 @@ function updateGroceryMeta() {
     countEl.textContent = checked + ' av ' + total + ' klara';
     progressBar.style.width = Math.round((checked / total) * 100) + '%';
   }
-  document.getElementById('grocery-divider').style.display = hasChecked ? 'block' : 'none';
-  document.getElementById('clear-checked').style.display = hasChecked ? 'block' : 'none';
   document.getElementById('grocery-empty').style.display = isEmpty ? 'block' : 'none';
 }
 
-function cleanupEmptyCategories() {
-  document.querySelectorAll('.grocery-category-header').forEach(header => {
-    const next = header.nextElementSibling;
-    if (!next || next.classList.contains('grocery-category-header') || next.classList.contains('checked')) {
-      header.remove();
-    }
-  });
+// One white card per category, so the list matches the recipe cards.
+function createGroceryGroup(items) {
+  const group = document.createElement('div');
+  group.className = 'grocery-group';
+  items.forEach(item => group.appendChild(createGroceryElement(item)));
+  return group;
 }
 
-function addGroceryItemToDOM(item) {
-  const list = document.getElementById('grocery-list');
-  const el = createGroceryElement(item);
-  const cat = item.category || categorize(item.name);
-  const catLabel = getCategoryLabel(cat);
-  let header = Array.from(list.querySelectorAll('.grocery-category-header'))
-    .find(h => h.textContent === catLabel);
-  if (!header) {
-    header = document.createElement('div');
-    header.className = 'grocery-category-header';
-    header.textContent = catLabel;
-    const firstChecked = list.querySelector('.grocery-item.checked');
-    firstChecked ? list.insertBefore(header, firstChecked) : list.appendChild(header);
-  }
-  let insertAfter = header;
-  while (insertAfter.nextSibling && insertAfter.nextSibling.dataset?.id && !insertAfter.nextSibling.classList?.contains('checked')) {
-    insertAfter = insertAfter.nextSibling;
-  }
-  insertAfter.insertAdjacentElement('afterend', el);
-  updateGroceryMeta();
+function addGroceryItemToDOM() {
+  renderGrocery(true);
 }
 
 // ── GROCERY ──
@@ -5547,8 +5563,6 @@ function renderGrocery(skipAnimation = false) {
   } else {
     list.classList.remove('no-animate');
   }
-  const divider = document.getElementById('grocery-divider');
-  const clearBtn = document.getElementById('clear-checked');
   const unchecked = groceryItems.filter(i => !i.checked);
   const checked = groceryItems.filter(i => i.checked);
   list.innerHTML = '';
@@ -5567,69 +5581,26 @@ function renderGrocery(skipAnimation = false) {
     header.className = 'grocery-category-header';
     header.textContent = getCategoryLabel(cat);
     list.appendChild(header);
-    items.forEach(item => list.appendChild(createGroceryElement(item)));
+    list.appendChild(createGroceryGroup(items));
   });
 
-  // Render checked items flat at the bottom
-  checked.forEach(item => list.appendChild(createGroceryElement(item)));
+  // Checked items are collected under "Klart" at the bottom
+  if (checked.length) {
+    const head = document.createElement('div');
+    head.className = 'grocery-done-header';
+    head.innerHTML = `<span class="grocery-category-header">Klart (${checked.length})</span><button type="button" class="grocery-clear">Rensa</button>`;
+    head.querySelector('button').addEventListener('click', clearCheckedGrocery);
+    list.appendChild(head);
+    list.appendChild(createGroceryGroup(checked));
+  }
 
   updateGroceryMeta();
 }
 
-function updateGroceryItemInDOM(item) {
-  const list = document.getElementById('grocery-list');
-  const el = list.querySelector(`.grocery-item[data-id="${item.id}"]`);
-  if (!el) { renderGrocery(true); return; }
-
-  // Keep the visible name in sync with the row — edits from this device
-  // or another will flow through here via the realtime UPDATE handler.
-  const nameEl = el.querySelector('.grocery-item-name');
-  if (nameEl) nameEl.textContent = item.name;
-
-  // Quantity badge: create, update or remove it so the row always matches
-  // the stored qty — whoever changed it, on whichever device.
-  const qty = Number(item.qty) || 1;
-  let qtyEl = el.querySelector('.grocery-qty');
-  if (qty > 1) {
-    if (!qtyEl) {
-      qtyEl = document.createElement('span');
-      qtyEl.className = 'grocery-qty';
-      nameEl.insertAdjacentElement('beforebegin', qtyEl);
-    }
-    qtyEl.textContent = String(qty);
-  } else if (qtyEl) {
-    qtyEl.remove();
-  }
-
-  el.classList.toggle('checked', item.checked);
-  el.querySelector('.check-circle').textContent = item.checked ? '✓' : '';
-
-  if (item.checked) {
-    // Move to end of list (checked section)
-    list.appendChild(el);
-    cleanupEmptyCategories();
-  } else {
-    // Move back to its category group
-    const cat = item.category || categorize(item.name);
-    const catLabel = getCategoryLabel(cat);
-    let header = Array.from(list.querySelectorAll('.grocery-category-header'))
-      .find(h => h.textContent === catLabel);
-    if (header) {
-      let last = header;
-      while (last.nextSibling && last.nextSibling.dataset?.id && !last.nextSibling.classList?.contains('checked')) last = last.nextSibling;
-      last.insertAdjacentElement('afterend', el);
-    } else {
-      header = document.createElement('div');
-      header.className = 'grocery-category-header';
-      header.textContent = catLabel;
-      const firstChecked = list.querySelector('.grocery-item.checked');
-      if (firstChecked) { list.insertBefore(header, firstChecked); list.insertBefore(el, firstChecked); }
-      else { list.appendChild(header); list.appendChild(el); }
-    }
-    // If the category changed, the old section may now be empty.
-    cleanupEmptyCategories();
-  }
-  updateGroceryMeta();
+// Checking, unchecking and edits from another phone all redraw the list from
+// groceryItems, so a row always ends up in the right card.
+function updateGroceryItemInDOM() {
+  renderGrocery(true);
 }
 
 document.getElementById('grocery-add-btn').addEventListener('click', addGroceryItem);
@@ -6266,14 +6237,14 @@ async function addGroceryItem() {
   }
 }
 
-document.getElementById('clear-checked').addEventListener('click', async () => {
+async function clearCheckedGrocery() {
   const checkedIds = groceryItems.filter(i => i.checked).map(i => i.id);
   groceryItems = groceryItems.filter(i => !i.checked);
   renderGrocery();
   if (checkedIds.length > 0) {
     await db.from('grocery_items').delete().in('id', checkedIds);
   }
-});
+}
 
 // ── RECIPES ──
 // Saves (or changes) my rating for a recipe. The UNIQUE (recipe_id, user_id)
@@ -6690,11 +6661,24 @@ function restoreOpenRecipe() {
   else rememberOpenRecipe(null);
 }
 
+// Which tab of the recipe page is showing. Only reset when another recipe is
+// opened, so tapping a rating face doesn't jump back to the ingredients.
+let detailTabRecipeId = null;
+function showDetailTab(tab) {
+  document.querySelectorAll('[data-detail-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.detailTab === tab)));
+  document.querySelectorAll('[data-detail-panel]').forEach(el => { el.hidden = el.dataset.detailPanel !== tab; });
+}
+document.querySelectorAll('[data-detail-tab]').forEach(b => b.addEventListener('click', () => showDetailTab(b.dataset.detailTab)));
+
 function openRecipeDetail(recipe) {
   // Guard against a missing recipe — e.g. one deleted on another phone
   // between the list being drawn and the card being tapped.
   if (!recipe) return;
   currentRecipe = recipe;
+  if (recipe.id !== detailTabRecipeId) {
+    detailTabRecipeId = recipe.id;
+    showDetailTab('ing');
+  }
   // Only remember recipes we can find again at startup.
   rememberOpenRecipe(recipe.household_id === currentHousehold?.id ? recipe.id : null);
   const heroEl = document.getElementById('detail-emoji');
@@ -6712,7 +6696,7 @@ function openRecipeDetail(recipe) {
   // Skip the clock entirely when no time was given — an empty ⏱ reads as
   // missing data rather than "not relevant".
   document.getElementById('detail-meta').innerHTML =
-    `${recipe.meta ? `<span>⏱ ${escapeHtml(recipe.meta)}</span>` : ''}<span>🏷 ${escapeHtml(recipe.tag)}</span>`;
+    `${recipe.meta ? `<span class="recipe-time"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>${escapeHtml(recipe.meta)}</span>` : ''}${recipe.tag ? `<span class="recipe-pill${/veg/i.test(recipe.tag) ? ' veg' : /fam/i.test(recipe.tag) ? ' fam' : ''}">${escapeHtml(recipe.tag)}</span>` : ''}`;
 
   // ── Rating ──
   // Hidden for other households' public recipes — you can only rate your own.
@@ -6759,7 +6743,7 @@ function openRecipeDetail(recipe) {
       <div class="detail-step-check"></div>
       <div class="detail-step-text">${escapeHtml(s)}</div>
     </div>
-  `).join('');
+  `).join('') || '<div class="detail-no-steps">Inga steg tillagda än.</div>';
   stepsDiv.querySelectorAll('.detail-step').forEach(el => {
     el.addEventListener('click', () => {
       el.classList.toggle('done');
@@ -6826,6 +6810,7 @@ function openRecipeDetail(recipe) {
 // classList.remove('open') directly, which would have meant five chances
 // to forget one.
 function closeRecipeDetail() {
+  detailTabRecipeId = null;
   document.getElementById('detail-modal').classList.remove('open');
   popModalHistory();
   rememberOpenRecipe(null);
