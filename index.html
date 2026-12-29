@@ -2732,6 +2732,9 @@
   /* v2.34.0: sökknappen dold (få recept än), högre filterknappar */
   .toolbar-search-btn { display: none; }
   .recipe-filters .filter-chip { height: 40px; padding: 0 18px; font-size: 0.85rem; }
+  /* v2.34.1: filterraden går ut till skärmkanten när man scrollar */
+  .recipe-toolbar { padding-left: 0; padding-right: 0; }
+  .recipe-filters { padding: 0 24px; }
 </style>
 </head>
 <body>
@@ -3408,7 +3411,7 @@ function loadZxing() {
 // On every deploy, bump APP_VERSION here AND the "version" field in
 // version.json. When the two don't match, show the banner so users
 // can reload into the new code. Skip-fails silently when offline.
-const APP_VERSION = '2.34.0';
+const APP_VERSION = '2.34.1';
 
 // Show the running version as a small footer in the account menu.
 document.getElementById('account-version').textContent = `Version ${APP_VERSION}`;
